@@ -9,6 +9,8 @@ using System.Collections.Immutable;
 using System.IO;
 using System.Linq;
 using System.Text;
+using Microsoft.Internal.NuGet.Testing.SignedPackages;
+using Microsoft.NET.Build.Tasks;
 using Moq;
 using Newtonsoft.Json.Linq;
 using NuGet.Common;
@@ -167,6 +169,44 @@ namespace NuGet.ProjectModel.Test
 
             Assert.Equal(lockFileTrueString, lockFileFalseString);
             Assert.Equal(lockFileTrueString, lockFileMissingString);
+        }
+
+        private static string GetResourceAsJson(string fileName)
+        {
+            var resourceName = $"NuGet.ProjectModel.Test.compiler.resources.{fileName}";
+
+            return ResourceTestUtility.GetResource(resourceName, typeof(DependencyGraphSpecTests));
+        }
+
+        // Verify the value of locked has no impact on the parsed lock file
+        [Fact]
+        public void Test()
+        {
+
+            string content = GetResourceAsJson("v4.project.assets.json");
+            var lockFileFormat = new LockFileFormat();
+
+            // Act
+            var lockFileTrue = Parse(content, "In Memory");
+
+            var result = Ext.GetTargetAndReturnNullIfNotFound(lockFileTrue, "net462", null);
+            _ = Ext.GetTargetAndReturnNullIfNotFound(lockFileTrue, "net462", "win-arm64");
+            _ = Ext.GetTargetAndReturnNullIfNotFound(lockFileTrue, "net462", "aaaaaa");
+            _ = Ext.GetTargetAndReturnNullIfNotFound(lockFileTrue, "net462", "aaaaaa");
+            _ = Ext.GetTargetAndReturnNullIfNotFound(lockFileTrue, "netstandard2.0", "aaaaaa");
+            _ = Ext.GetTargetAndReturnNullIfNotFound(lockFileTrue, "net48", null);
+            _ = Ext.GetTargetAndReturnNullIfNotFound(lockFileTrue, "uap10.0.16299", null);
+
+            _ = Ext.GetTargetAndReturnNullIfNotFound(lockFileTrue, "uap10.0.16299", null);
+            _ = Ext.GetTargetAndReturnNullIfNotFound(lockFileTrue, "net8.0", null);
+            _ = Ext.GetTargetAndReturnNullIfNotFound(lockFileTrue, "net8.0-windows10.0.18362.0", null);
+            _ = Ext.GetTargetAndReturnNullIfNotFound(lockFileTrue, "net9.0", null);
+            _ = Ext.GetTargetAndReturnNullIfNotFound(lockFileTrue, "net9.0-windows10.0.17763.0", null);
+            _ = Ext.GetTargetAndReturnNullIfNotFound(lockFileTrue, "netstandard2.0", null);
+            _ = Ext.GetTargetAndReturnNullIfNotFound(lockFileTrue, "uap10.0.16299", null);
+
+
+            var lockFileTrueString = lockFileFormat.Render(lockFileTrue);
         }
 
         [Fact]
