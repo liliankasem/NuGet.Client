@@ -30,15 +30,15 @@ namespace NuGet.ProjectModel
         /// <param name="writer">An <c>NuGet.Common.IObjectWriter</c> instance.</param>
         public static void Write(PackageSpec packageSpec, IObjectWriter writer)
         {
-            Write(packageSpec, writer, hashing: false, EnvironmentVariableWrapper.Instance);
+            Write(packageSpec, writer, hashing: false, sorting: true, EnvironmentVariableWrapper.Instance);
         }
 
-        internal static void Write(PackageSpec packageSpec, IObjectWriter writer, bool hashing, IEnvironmentVariableReader environmentVariableReader)
+        internal static void Write(PackageSpec packageSpec, IObjectWriter writer, bool hashing, bool sorting, IEnvironmentVariableReader environmentVariableReader)
         {
-            Write(packageSpec, writer, hashing, environmentVariableReader, useLegacyWriter: false);
+            Write(packageSpec, writer, hashing, sorting, environmentVariableReader, useLegacyWriter: false);
         }
 
-        internal static void Write(PackageSpec packageSpec, IObjectWriter writer, bool hashing, IEnvironmentVariableReader environmentVariableReader, bool useLegacyWriter)
+        internal static void Write(PackageSpec packageSpec, IObjectWriter writer, bool hashing, bool sorting, IEnvironmentVariableReader environmentVariableReader, bool useLegacyWriter)
         {
             if (packageSpec == null)
             {
@@ -57,7 +57,7 @@ namespace NuGet.ProjectModel
 
             SetMSBuildMetadata(writer, packageSpec, environmentVariableReader, useLegacyWriter);
 
-            SetFrameworks(writer, packageSpec.TargetFrameworks, hashing, useLegacyWriter);
+            SetFrameworks(writer, packageSpec.TargetFrameworks, hashing, useLegacyWriter, sorting);
 
             JsonRuntimeFormat.WriteRuntimeGraph(writer, packageSpec.RuntimeGraph);
         }
@@ -516,7 +516,7 @@ namespace NuGet.ProjectModel
             writer.WriteArrayEnd();
         }
 
-        private static void SetFrameworks(IObjectWriter writer, IList<TargetFrameworkInformation> frameworks, bool hashing, bool useTargetFrameworkAsKey)
+        private static void SetFrameworks(IObjectWriter writer, IList<TargetFrameworkInformation> frameworks, bool hashing, bool useTargetFrameworkAsKey, bool sortings)
         {
             if (frameworks.Count > 0)
             {
@@ -532,7 +532,7 @@ namespace NuGet.ProjectModel
                     SetValue(writer, "framework", framework.FrameworkName.GetShortFolderName());
                     SetValueIfNotNull(writer, "targetAlias", framework.TargetAlias);
                     SetDependencies(writer, framework.Dependencies);
-                    SetCentralDependencies(writer, framework.CentralPackageVersions.Count, framework.CentralPackageVersions.Values, hashing);
+                    SetCentralDependencies(writer, framework.CentralPackageVersions.Count, framework.CentralPackageVersions.Values, hashing, sortings);
                     SetImports(writer, framework.Imports);
                     SetValueIfTrue(writer, "assetTargetFallback", framework.AssetTargetFallback);
                     SetValueIfNotNull(writer, "secondaryFramework",
@@ -541,7 +541,7 @@ namespace NuGet.ProjectModel
                     SetDownloadDependencies(writer, framework.DownloadDependencies);
                     SetFrameworkReferences(writer, framework.FrameworkReferences);
                     SetValueIfNotNull(writer, "runtimeIdentifierGraphPath", framework.RuntimeIdentifierGraphPath);
-                    SetPackagesToPrune(writer, framework.PackagesToPrune, hashing);
+                    SetPackagesToPrune(writer, framework.PackagesToPrune, hashing, sortings);
                     writer.WriteObjectEnd();
                 }
 
@@ -581,7 +581,7 @@ namespace NuGet.ProjectModel
             }
         }
 
-        private static void SetCentralDependencies(IObjectWriter writer, int count, IEnumerable<CentralPackageVersion> centralPackageVersions, bool hashing)
+        private static void SetCentralDependencies(IObjectWriter writer, int count, IEnumerable<CentralPackageVersion> centralPackageVersions, bool hashing, bool sorting)
         {
             if (count == 0)
             {
@@ -590,15 +590,27 @@ namespace NuGet.ProjectModel
 
             writer.WriteObjectStart("centralPackageVersions");
 
-            foreach (var dependency in centralPackageVersions.OrderBy(dep => dep.Name, StringComparer.OrdinalIgnoreCase))
+            if (hashing && sorting == false)
             {
-                writer.WriteNameValue(name: dependency.Name, value: dependency.VersionRange.OriginalString ?? dependency.VersionRange.ToNormalizedString());
+                foreach (var dependency in centralPackageVersions)
+                {
+                    writer.WriteNameValue(name: dependency.Name, value: dependency.VersionRange.OriginalString ?? dependency.VersionRange.ToNormalizedString());
+                }
+            }
+            else
+            {
+                new List<CentralPackageVersion>(centralPackageVersions.OrderBy(dep => dep.Name, StringComparer.OrdinalIgnoreCase));
+
+                foreach (var dependency in centralPackageVersions.OrderBy(dep => dep.Name, StringComparer.OrdinalIgnoreCase))
+                {
+                    writer.WriteNameValue(name: dependency.Name, value: dependency.VersionRange.OriginalString ?? dependency.VersionRange.ToNormalizedString());
+                }
             }
 
             writer.WriteObjectEnd();
         }
 
-        private static void SetPackagesToPrune(IObjectWriter writer, IReadOnlyDictionary<string, PrunePackageReference> packagesToPrune, bool hashing)
+        private static void SetPackagesToPrune(IObjectWriter writer, IReadOnlyDictionary<string, PrunePackageReference> packagesToPrune, bool hashing, bool sorting)
         {
             if (packagesToPrune.Count == 0)
             {
@@ -607,9 +619,19 @@ namespace NuGet.ProjectModel
 
             writer.WriteObjectStart("packagesToPrune");
 
-            foreach (var dependency in packagesToPrune.OrderBy(dep => dep.Key, StringComparer.OrdinalIgnoreCase))
+            if (hashing && sorting == false)
             {
-                writer.WriteNameValue(name: dependency.Key, value: dependency.Value.VersionRange.OriginalString ?? dependency.Value.VersionRange.ToNormalizedString());
+                foreach (var dependency in packagesToPrune)
+                {
+                    writer.WriteNameValue(name: dependency.Key, value: dependency.Value.VersionRange.OriginalString ?? dependency.Value.VersionRange.ToNormalizedString());
+                }
+            }
+            else
+            {
+                foreach (var dependency in packagesToPrune.OrderBy(dep => dep.Key, StringComparer.OrdinalIgnoreCase))
+                {
+                    writer.WriteNameValue(name: dependency.Key, value: dependency.Value.VersionRange.OriginalString ?? dependency.Value.VersionRange.ToNormalizedString());
+                }
             }
 
             writer.WriteObjectEnd();

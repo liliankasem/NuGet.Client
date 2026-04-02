@@ -53,5 +53,6 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="NuGet.ProjectModel.Test" />
+    <InternalsVisibleTo Include="NuGet.Benchmarks" />
   </ItemGroup>
 </Project>

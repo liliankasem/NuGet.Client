@@ -205,7 +205,7 @@ namespace NuGet.ProjectModel
 
                     jsonObjectWriter.WriteObjectStart();
 
-                    PackageSpecWriter.Write(lockFile.PackageSpec, jsonObjectWriter, hashing: false, EnvironmentVariableWrapper.Instance, useLegacyWriter: lockFile.Version <= LegacyVersion);
+                    PackageSpecWriter.Write(lockFile.PackageSpec, jsonObjectWriter, hashing: false, sorting: false, EnvironmentVariableWrapper.Instance, useLegacyWriter: lockFile.Version <= LegacyVersion);
 
                     jsonObjectWriter.WriteObjectEnd();
                 }

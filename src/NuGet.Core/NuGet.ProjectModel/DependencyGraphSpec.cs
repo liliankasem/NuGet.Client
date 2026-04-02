@@ -343,7 +343,7 @@ namespace NuGet.ProjectModel
             {
                 jsonWriter.Formatting = Formatting.Indented;
 
-                Write(writer, hashing: false, PackageSpecWriter.Write);
+                Write(writer, hashing: false, sorting: true, PackageSpecWriter.Write);
             }
         }
 
@@ -353,7 +353,7 @@ namespace NuGet.ProjectModel
             return GetHash(() => UseLegacyHashFunction == true ? new Sha512HashFunction() : new FnvHash64Function());
         }
 
-        internal string GetHash(Func<IHashFunction> getHashFunction)
+        internal string GetHash(Func<IHashFunction> getHashFunction, bool sorts = true)
         {
             if (getHashFunction == null)
             {
@@ -362,11 +362,11 @@ namespace NuGet.ProjectModel
 
             using IHashFunction hashFunc = getHashFunction();
             using var writer = new HashObjectWriter(hashFunc);
-            Write(writer, hashing: true, PackageSpecWriter.Write);
+            Write(writer, hashing: true, sorting: sorts, PackageSpecWriter.Write);
             return writer.GetHash();
         }
 
-        private void Write(RuntimeModel.IObjectWriter writer, bool hashing, Action<PackageSpec, RuntimeModel.IObjectWriter, bool, IEnvironmentVariableReader> writeAction)
+        private void Write(RuntimeModel.IObjectWriter writer, bool hashing, bool sorting, Action<PackageSpec, RuntimeModel.IObjectWriter, bool, bool, IEnvironmentVariableReader> writeAction)
         {
             writer.WriteObjectStart();
             writer.WriteNameValue("format", Version);
@@ -390,7 +390,7 @@ namespace NuGet.ProjectModel
                 var project = pair.Value;
 
                 writer.WriteObjectStart(project.RestoreMetadata.ProjectUniqueName);
-                writeAction.Invoke(project, writer, hashing, EnvironmentVariableWrapper.Instance);
+                writeAction.Invoke(project, writer, hashing, sorting, EnvironmentVariableWrapper.Instance);
                 writer.WriteObjectEnd();
             }
 

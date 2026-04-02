@@ -33,7 +33,7 @@ namespace NuGet.ProjectModel.Test
             using var writer = new JsonObjectWriter(jsonWriter);
             writer.WriteObjectStart();
 
-            PackageSpecWriter.Write(packageSpec, writer, hashing: false, environmentReader);
+            PackageSpecWriter.Write(packageSpec, writer, hashing: false, sorting: false, environmentReader);
 
             writer.WriteObjectEnd();
             var result = stringWriter.ToString();

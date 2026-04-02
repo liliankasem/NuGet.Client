@@ -343,6 +343,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Microsoft.Internal.NuGet.Te
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "VisualStudio.Test.Utility", "test\TestUtilities\VisualStudio.Test.Utility\VisualStudio.Test.Utility.csproj", "{905A8AD5-46C7-A612-22CC-B2962D4CB40E}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "NuGet.Benchmarks", "test\TestExtensions\NuGet.Benchmarks\NuGet.Benchmarks.csproj", "{C20D3D81-65DB-49DE-8FEF-B651D9D6896F}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -718,6 +720,10 @@ Global
 		{905A8AD5-46C7-A612-22CC-B2962D4CB40E}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{905A8AD5-46C7-A612-22CC-B2962D4CB40E}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{905A8AD5-46C7-A612-22CC-B2962D4CB40E}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C20D3D81-65DB-49DE-8FEF-B651D9D6896F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C20D3D81-65DB-49DE-8FEF-B651D9D6896F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C20D3D81-65DB-49DE-8FEF-B651D9D6896F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C20D3D81-65DB-49DE-8FEF-B651D9D6896F}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -833,6 +839,7 @@ Global
 		{9DD99D1D-6C9A-40BF-A650-3F14AA8B1275} = {3150445A-C422-4D40-B341-DE5AD063C632}
 		{E41384AA-ED2D-4251-A571-F5C924CE2913} = {79266117-FEDD-45B3-B603-33A4B6E9F12F}
 		{905A8AD5-46C7-A612-22CC-B2962D4CB40E} = {79266117-FEDD-45B3-B603-33A4B6E9F12F}
+		{C20D3D81-65DB-49DE-8FEF-B651D9D6896F} = {23CEFC88-9365-4464-A517-700224ECA033}
 	EndGlobalSection
 	GlobalSection(ExtensibilityGlobals) = postSolution
 		SolutionGuid = {3747A66A-00D1-41B8-A9C5-ED0D7BEA9D25}

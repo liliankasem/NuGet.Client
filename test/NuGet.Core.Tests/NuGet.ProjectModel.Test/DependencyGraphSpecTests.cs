@@ -862,8 +862,8 @@ namespace NuGet.ProjectModel.Test
         private static string GetHash(DependencyGraphSpec dgSpec, bool useLegacyHashFunction)
         {
             return useLegacyHashFunction
-                ? dgSpec.GetHash(() => new Sha512HashFunction())
-                : dgSpec.GetHash(() => new FnvHash64Function());
+                ? dgSpec.GetHash(() => new Sha512HashFunction(), sorts: false)
+                : dgSpec.GetHash(() => new FnvHash64Function(), sorts: false);
         }
 
         private static string GetJson(DependencyGraphSpec dgSpec)
