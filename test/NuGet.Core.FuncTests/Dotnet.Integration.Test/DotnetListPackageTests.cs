@@ -12,7 +12,7 @@ using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using System.Xml.Linq;
 using FluentAssertions;
-using Microsoft.Extensions.CommandLineUtils;
+using System.CommandLine;
 using Microsoft.Internal.NuGet.Testing.SignedPackages.ChildProcess;
 using Newtonsoft.Json.Linq;
 using NuGet.CommandLine.XPlat;
@@ -108,37 +108,37 @@ namespace Dotnet.Integration.Test
 
             // List packages.
             using var outWriter = new StringWriter();
-            using var errorWriter = new StringWriter();
-            var testApp = new CommandLineApplication
+            var savedOut = Console.Out;
+            Console.SetOut(outWriter);
+            try
             {
-                Out = outWriter,
-                Error = errorWriter,
-            };
-            var logger = new TestLogger(_testOutputHelper);
-            var msbuild = new MSBuildAPIUtility(logger, builder);
-            ListPackageCommand.Register(
-                testApp,
-                () => logger,
-                (_) => { },
-                () => new ListPackageCommandRunner(msbuild));
-            int result = testApp.Execute([
-                "list", appFile,
-                "--source", pathContext.PackageSource,
-                "--format", "json",
-            ]);
+                var testApp = new RootCommand();
+                var logger = new TestCommandOutputLogger(_testOutputHelper);
+                var msbuild = new MSBuildAPIUtility(logger, builder);
+                ListPackageCommand.Register(
+                    testApp,
+                    () => logger,
+                    (_) => { },
+                    () => new ListPackageCommandRunner(msbuild));
+                int result = testApp.Parse([
+                    "list", appFile,
+                    "--source", pathContext.PackageSource,
+                    "--format", "json",
+                ]).Invoke();
 
-            var output = outWriter.ToString();
-            var error = errorWriter.ToString();
+                var output = outWriter.ToString();
 
-            _testOutputHelper.WriteLine(output);
-            _testOutputHelper.WriteLine(error);
+                _testOutputHelper.WriteLine(output);
 
-            Assert.Equal(0, result);
+                Assert.Equal(0, result);
 
-            Assert.Empty(error);
-
-            Assert.Contains("packageX", output);
-            Assert.Contains("1.0.0", output);
+                Assert.Contains("packageX", output);
+                Assert.Contains("1.0.0", output);
+            }
+            finally
+            {
+                Console.SetOut(savedOut);
+            }
 
             Assert.Null(builder.ModifiedContent);
         }

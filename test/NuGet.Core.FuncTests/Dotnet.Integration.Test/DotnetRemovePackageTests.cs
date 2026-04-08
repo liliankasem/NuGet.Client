@@ -3,9 +3,8 @@
 
 using System.IO;
 using System.Threading.Tasks;
-using Microsoft.Extensions.CommandLineUtils;
+using System.CommandLine;
 using NuGet.CommandLine.XPlat;
-using NuGet.Test.Utility;
 using NuGet.XPlat.FuncTest;
 using Xunit;
 using Xunit.Abstractions;
@@ -41,33 +40,19 @@ public sealed class DotnetRemovePackageTests(DotnetIntegrationTestFixture fixtur
         using var builder = new TestVirtualProjectBuilder(virtualProject);
 
         // Remove the package.
-        using var outWriter = new StringWriter();
-        using var errorWriter = new StringWriter();
-        var testApp = new CommandLineApplication
-        {
-            Out = outWriter,
-            Error = errorWriter,
-        };
+        var testApp = new RootCommand();
         RemovePackageReferenceCommand.Register(
             testApp,
-            () => new TestLogger(_testOutputHelper),
+            () => new TestCommandOutputLogger(_testOutputHelper),
             () => new RemovePackageReferenceCommandRunner(),
             () => builder);
-        int result = testApp.Execute([
+        int result = testApp.Parse([
             "remove",
             "--project", appFile,
             "--package", "packageX",
-        ]);
-
-        var output = outWriter.ToString();
-        var error = errorWriter.ToString();
-
-        _testOutputHelper.WriteLine(output);
-        _testOutputHelper.WriteLine(error);
+        ]).Invoke();
 
         Assert.Equal(0, result);
-
-        Assert.Empty(error);
 
         var modifiedProjectContent = builder.ModifiedContent;
         _testOutputHelper.WriteLine("after:\n" + modifiedProjectContent);

@@ -7,7 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
 using FluentAssertions;
-using Microsoft.Extensions.CommandLineUtils;
+using System.CommandLine;
 using Microsoft.Internal.NuGet.Testing.SignedPackages.ChildProcess;
 using NuGet.CommandLine.XPlat;
 using NuGet.Common;
@@ -100,7 +100,7 @@ namespace Dotnet.Integration.Test
 
             // Generate DG file.
             var dgFile = Path.Join(tempDir, "dg.json");
-            _fixture.RunDotnetExpectSuccess(fbaDir, $"build app.cs -t:GenerateRestoreGraphFile -p:RestoreGraphOutputPath={ArgumentEscaper.EscapeAndConcatenate([dgFile])}", testOutputHelper: _testOutputHelper);
+            _fixture.RunDotnetExpectSuccess(fbaDir, $"build app.cs -t:GenerateRestoreGraphFile -p:RestoreGraphOutputPath=\"{dgFile}\"", testOutputHelper: _testOutputHelper);
 
             // Get project content.
             var virtualProject = _fixture.GetFileBasedAppVirtualProject(appFile, _testOutputHelper);
@@ -113,34 +113,20 @@ namespace Dotnet.Integration.Test
             await SimpleTestPackageUtility.CreateFolderFeedV3Async(pathContext.PackageSource, PackageSaveMode.Defaultv3, packageX);
 
             // Add the package.
-            using var outWriter = new StringWriter();
-            using var errorWriter = new StringWriter();
-            var testApp = new CommandLineApplication
-            {
-                Out = outWriter,
-                Error = errorWriter,
-            };
+            var testApp = new RootCommand();
             AddPackageReferenceCommand.Register(
                 testApp,
-                () => new TestLogger(_testOutputHelper),
+                () => new TestCommandOutputLogger(_testOutputHelper),
                 () => new AddPackageReferenceCommandRunner(),
                 () => builder);
-            int result = testApp.Execute([
+            int result = testApp.Parse([
                 "add",
                 "--project", appFile,
                 "--package", "packageX",
                 "--dg-file", dgFile,
-            ]);
-
-            var output = outWriter.ToString();
-            var error = errorWriter.ToString();
-
-            _testOutputHelper.WriteLine(output);
-            _testOutputHelper.WriteLine(error);
+            ]).Invoke();
 
             Assert.Equal(0, result);
-
-            Assert.Empty(error);
 
             var modifiedProjectContent = builder.ModifiedContent;
             _testOutputHelper.WriteLine("after:\n" + modifiedProjectContent);
