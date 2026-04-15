@@ -108,37 +108,29 @@ namespace Dotnet.Integration.Test
 
             // List packages.
             using var outWriter = new StringWriter();
-            var savedOut = Console.Out;
-            Console.SetOut(outWriter);
-            try
-            {
-                var testApp = new RootCommand();
-                var logger = new TestCommandOutputLogger(_testOutputHelper);
-                var msbuild = new MSBuildAPIUtility(logger, builder);
-                ListPackageCommand.Register(
-                    testApp,
-                    () => logger,
-                    (_) => { },
-                    () => new ListPackageCommandRunner(msbuild));
-                int result = testApp.Parse([
-                    "list", appFile,
-                    "--source", pathContext.PackageSource,
-                    "--format", "json",
-                ]).Invoke();
+            var testApp = new RootCommand();
+            var logger = new TestCommandOutputLogger(_testOutputHelper);
+            var msbuild = new MSBuildAPIUtility(logger, builder);
+            ListPackageCommand.Register(
+                testApp,
+                () => logger,
+                (_) => { },
+                () => new ListPackageCommandRunner(msbuild),
+                consoleOut: outWriter);
+            int result = testApp.Parse([
+                "list", appFile,
+                "--source", pathContext.PackageSource,
+                "--format", "json",
+            ]).Invoke();
 
-                var output = outWriter.ToString();
+            var output = outWriter.ToString();
 
-                _testOutputHelper.WriteLine(output);
+            _testOutputHelper.WriteLine(output);
 
-                Assert.Equal(0, result);
+            Assert.Equal(0, result);
 
-                Assert.Contains("packageX", output);
-                Assert.Contains("1.0.0", output);
-            }
-            finally
-            {
-                Console.SetOut(savedOut);
-            }
+            Assert.Contains("packageX", output);
+            Assert.Contains("1.0.0", output);
 
             Assert.Null(builder.ModifiedContent);
         }
