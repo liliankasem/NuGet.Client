@@ -2,8 +2,7 @@
 // Licensed under the Apache License, Version 2.0. See License.txt in the project root for license information.
 
 using System;
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
+using System.Text.Json;
 using Xunit;
 
 namespace NuGet.Protocol.Plugins.Tests
@@ -14,7 +13,7 @@ namespace NuGet.Protocol.Plugins.Tests
         public void Constructor_ThrowsForUndefinedResponseCode()
         {
             var exception = Assert.Throws<ArgumentException>(
-                () => new GetServiceIndexResponse((MessageResponseCode)int.MaxValue, JObject.Parse("{}")));
+                () => new GetServiceIndexResponse((MessageResponseCode)int.MaxValue, "{}"));
 
             Assert.Equal("responseCode", exception.ParamName);
         }
@@ -31,20 +30,20 @@ namespace NuGet.Protocol.Plugins.Tests
         [Fact]
         public void Constructor_InitializesProperties()
         {
-            var serviceIndex = JObject.Parse("{}");
+            var serviceIndex = "{}";
             var response = new GetServiceIndexResponse(MessageResponseCode.Success, serviceIndex);
 
             Assert.Equal(MessageResponseCode.Success, response.ResponseCode);
-            Assert.Same(serviceIndex, response.ServiceIndex);
+            Assert.Equal(serviceIndex, response.ServiceIndex);
         }
 
         [Fact]
         public void JsonSerialization_ReturnsCorrectJson()
         {
-            var serviceIndex = JObject.Parse("{\"a\":\"b\"}");
+            var serviceIndex = "{\"a\":\"b\"}";
             var response = new GetServiceIndexResponse(MessageResponseCode.Success, serviceIndex);
 
-            var json = TestUtilities.Serialize(response);
+            var json = JsonSerializer.Serialize(response, PluginJsonContext.Default.GetServiceIndexResponse);
 
             Assert.Equal("{\"ResponseCode\":\"Success\",\"ServiceIndex\":{\"a\":\"b\"}}", json);
         }
@@ -53,18 +52,17 @@ namespace NuGet.Protocol.Plugins.Tests
         public void JsonDeserialization_ReturnsCorrectObjectForSuccess()
         {
             var json = "{\"ResponseCode\":\"Success\",\"ServiceIndex\":{\"a\":\"b\"}}";
-            var response = JsonSerializationUtilities.Deserialize<GetServiceIndexResponse>(json);
+            var response = JsonSerializer.Deserialize(json, PluginJsonContext.Default.GetServiceIndexResponse)!;
 
             Assert.Equal(MessageResponseCode.Success, response.ResponseCode);
-            Assert.Equal("{\"a\":\"b\"}", response.ServiceIndex.ToString(Formatting.None));
+            Assert.Equal("{\"a\":\"b\"}", response.ServiceIndex);
         }
 
         [Fact]
         public void JsonDeserialization_ReturnsCorrectObjectForNotFound()
         {
             var json = "{\"ResponseCode\":\"NotFound\"}";
-            var response = JsonSerializationUtilities.Deserialize<GetServiceIndexResponse>(json);
-
+            var response = JsonSerializer.Deserialize(json, PluginJsonContext.Default.GetServiceIndexResponse)!;
             Assert.Equal(MessageResponseCode.NotFound, response.ResponseCode);
             Assert.Null(response.ServiceIndex);
         }
@@ -75,26 +73,18 @@ namespace NuGet.Protocol.Plugins.Tests
         [InlineData("{\"ResponseCode\":\"b\"}")]
         public void JsonDeserialization_ThrowsForInvalidResponseCode(string json)
         {
-            Assert.Throws<JsonSerializationException>(
-                () => JsonSerializationUtilities.Deserialize<GetServiceIndexResponse>(json));
+            Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(json, PluginJsonContext.Default.GetServiceIndexResponse));
         }
 
         [Theory]
-        [InlineData("{}", typeof(ArgumentNullException))]
-        [InlineData("{\"ResponseCode\":\"Success\"}", typeof(ArgumentNullException))]
-        [InlineData("{\"ResponseCode\":\"Success\",\"ServiceIndex\":null}", typeof(ArgumentNullException))]
-        [InlineData("{\"ResponseCode\":\"Success\",\"ServiceIndex\":\"a\"}", typeof(JsonSerializationException))]
-        [InlineData("{\"ResponseCode\":\"Success\",\"ServiceIndex\":1}", typeof(JsonSerializationException))]
-        public void JsonDeserialization_ThrowsForInvalidServiceIndex(string json, Type exceptionType)
+        [InlineData("{}")]
+        [InlineData("{\"ResponseCode\":\"Success\"}")]
+        public void JsonDeserialization_ThrowsForNullServiceIndex(string json)
         {
-            var exception = Assert.Throws(
-                exceptionType,
-                () => JsonSerializationUtilities.Deserialize<GetServiceIndexResponse>(json));
+            var exception = Assert.Throws<ArgumentNullException>(
+                () => JsonSerializer.Deserialize(json, PluginJsonContext.Default.GetServiceIndexResponse));
 
-            if (exception is ArgumentNullException)
-            {
-                Assert.Equal("serviceIndex", ((ArgumentNullException)exception).ParamName);
-            }
+            Assert.Equal("serviceIndex", exception.ParamName);
         }
     }
 }

@@ -605,7 +605,6 @@ namespace NuGet.Protocol.Plugins.Tests
 
                 var request = MessageUtilities.Create(_idGenerator.Id, MessageType.Request, _method, new Request());
                 var progress = new Progress(percentage: 0.5);
-
                 await Assert.ThrowsAsync<ProtocolException>(
                     () => dispatcher.DispatchProgressAsync(request, progress, CancellationToken.None));
             }

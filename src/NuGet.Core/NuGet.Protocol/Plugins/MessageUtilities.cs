@@ -107,7 +107,7 @@ namespace NuGet.Protocol.Plugins
         /// <returns>The deserialized message payload of type <typeparamref name="TPayload" />
         /// or <see langword="null" /> if no payload exists.</returns>
         /// <exception cref="ArgumentNullException">Thrown if <paramref name="message" /> is <see langword="null" />.</exception>
-        public static TPayload DeserializePayload<TPayload>(Message message)
+        public static TPayload DeserializePayload<TPayload>(Message message) where TPayload : class
         {
             if (message == null)
             {
@@ -116,7 +116,7 @@ namespace NuGet.Protocol.Plugins
 
             if (message.PayloadObject == null)
             {
-                return default(TPayload);
+                return default;
             }
 
             if (message.PayloadObject is Newtonsoft.Json.Linq.JObject jobj)

@@ -2,6 +2,7 @@
 // Licensed under the Apache License, Version 2.0. See License.txt in the project root for license information.
 
 using System;
+using System.Text.Json;
 using Newtonsoft.Json;
 using Xunit;
 
@@ -27,15 +28,15 @@ namespace NuGet.Protocol.Plugins.Tests
         public void JsonSerialization_ReturnsCorrectJson()
         {
             var version = new SemanticVersion(major: 1, minor: 2, patch: 3);
-            var request = new HandshakeRequest(protocolVersion: version, minimumProtocolVersion: version);
+            var payload = new HandshakeRequest(protocolVersion: version, minimumProtocolVersion: version);
             var message = MessageUtilities.Create(
                 requestId: "a",
                 type: MessageType.Request,
-                method: MessageMethod.None,
-                payload: request);
+                method: MessageMethod.Handshake,
+                payload: payload);
 
-            var actualJson = TestUtilities.Serialize(message);
-            var expectedJson = "{\"RequestId\":\"a\",\"Type\":\"Request\",\"Method\":\"None\",\"Payload\":{\"ProtocolVersion\":\"1.2.3\",\"MinimumProtocolVersion\":\"1.2.3\"}}";
+            var actualJson = JsonSerializer.Serialize(message, PluginJsonContext.Default.Message);
+            var expectedJson = "{\"RequestId\":\"a\",\"Type\":\"Request\",\"Method\":\"Handshake\",\"Payload\":{\"ProtocolVersion\":\"1.2.3\",\"MinimumProtocolVersion\":\"1.2.3\"}}";
 
             Assert.Equal(expectedJson, actualJson);
         }
@@ -43,25 +44,34 @@ namespace NuGet.Protocol.Plugins.Tests
         [Fact]
         public void JsonDeserialization_ReturnsCorrectObject()
         {
-            var json = "{\"RequestId\":\"a\",\"Type\":\"Request\",\"Method\":\"None\",\"Payload\":{\"ProtocolVersion\":\"c\",\"MinimumProtocolVersion\":\"d\"}}";
+            var json = "{\"RequestId\":\"a\",\"Type\":\"Request\",\"Method\":\"Handshake\",\"Payload\":{\"ProtocolVersion\":\"1.0.0\",\"MinimumProtocolVersion\":\"1.0.0\"}}";
 
-            var message = JsonSerializationUtilities.Deserialize<Message>(json);
+            var message = JsonSerializer.Deserialize(json, PluginJsonContext.Default.Message);
 
             Assert.NotNull(message);
             Assert.Equal("a", message.RequestId);
             Assert.Equal(MessageType.Request, message.Type);
-            Assert.Equal(MessageMethod.None, message.Method);
-            Assert.Equal("{\"ProtocolVersion\":\"c\",\"MinimumProtocolVersion\":\"d\"}", MessageUtilities.SerializePayload(message));
+            Assert.Equal(MessageMethod.Handshake, message.Method);
+            var payload = MessageUtilities.DeserializePayload<HandshakeRequest>(message);
+            Assert.Equal(new SemanticVersion(1, 0, 0), payload.ProtocolVersion);
+            Assert.Equal(new SemanticVersion(1, 0, 0), payload.MinimumProtocolVersion);
+        }
+
+        [Fact]
+        public void JsonDeserialization_ThrowsForMissingRequestId()
+        {
+            var json = "{\"Type\":\"Request\",\"Method\":\"None\",\"Payload\":{\"E\":1}}";
+
+            Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(json, PluginJsonContext.Default.Message));
         }
 
         [Theory]
-        [InlineData("{\"Type\":\"Request\",\"Method\":\"None\",\"Payload\":{\"E\":1}}")]
         [InlineData("{\"RequestId\":null,\"Type\":\"Request\",\"Method\":\"None\",\"Payload\":{\"E\":1}}")]
         [InlineData("{\"RequestId\":\"\",\"Type\":\"Request\",\"Method\":\"None\",\"Payload\":{\"E\":1}}")]
         public void JsonDeserialization_ThrowsForNullOrEmptyRequestId(string json)
         {
             var exception = Assert.Throws<ArgumentException>(
-                () => JsonSerializationUtilities.Deserialize<Message>(json));
+                () => JsonSerializer.Deserialize(json, PluginJsonContext.Default.Message));
 
             Assert.Equal("requestId", exception.ParamName);
         }
@@ -73,7 +83,7 @@ namespace NuGet.Protocol.Plugins.Tests
         [InlineData("{\"RequestId\":\"a\",\"Type\":\"abc\",\"Method\":\"None\"}")]
         public void JsonDeserialization_ThrowsForUndefinedType(string json)
         {
-            Assert.Throws<JsonSerializationException>(() => JsonSerializationUtilities.Deserialize<Message>(json));
+            Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(json, PluginJsonContext.Default.Message));
         }
 
         [Theory]
@@ -83,7 +93,7 @@ namespace NuGet.Protocol.Plugins.Tests
         [InlineData("{\"RequestId\":\"a\",\"Type\":\"Request\",\"Method\":\"abc\"}")]
         public void JsonDeserialization_ThrowsForUndefinedMethod(string json)
         {
-            Assert.Throws<JsonSerializationException>(() => JsonSerializationUtilities.Deserialize<Message>(json));
+            Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(json, PluginJsonContext.Default.Message));
         }
 
         [Fact]
@@ -91,7 +101,7 @@ namespace NuGet.Protocol.Plugins.Tests
         {
             var json = "{\"RequestId\":\"a\",\"Type\":\"Request\",\"Method\":\"None\",\"Payload\":{\"E\":}}";
 
-            Assert.Throws<JsonReaderException>(() => JsonSerializationUtilities.Deserialize<Message>(json));
+            Assert.Throws<JsonException>(() => JsonSerializer.Deserialize(json, PluginJsonContext.Default.Message));
         }
     }
 }

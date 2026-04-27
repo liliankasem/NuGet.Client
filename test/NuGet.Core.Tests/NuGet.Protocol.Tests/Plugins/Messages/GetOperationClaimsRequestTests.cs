@@ -3,8 +3,7 @@
 
 #nullable disable
 
-using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
+using System.Text.Json;
 using Xunit;
 
 namespace NuGet.Protocol.Plugins.Tests
@@ -12,24 +11,23 @@ namespace NuGet.Protocol.Plugins.Tests
     public class GetOperationClaimsRequestTests
     {
         private static readonly string _packageSourceRepository = "A";
-        private static readonly A _serviceIndex = new A() { B = "C" };
-        private static readonly JObject _serviceIndexJson = JObject.FromObject(_serviceIndex);
+        private static readonly string _serviceIndex = "{\"B\":\"C\"}";
 
         [Fact]
         public void Constructor_InitializesProperties()
         {
-            var request = new GetOperationClaimsRequest(_packageSourceRepository, _serviceIndexJson);
+            var request = new GetOperationClaimsRequest(_packageSourceRepository, _serviceIndex);
 
             Assert.Equal(_packageSourceRepository, request.PackageSourceRepository);
-            Assert.Equal("{\"B\":\"C\"}", request.ServiceIndex.ToString(Formatting.None));
+            Assert.Equal(_serviceIndex, request.ServiceIndex);
         }
 
         [Fact]
         public void JsonSerialization_ReturnsCorrectJson()
         {
-            var request = new GetOperationClaimsRequest(_packageSourceRepository, _serviceIndexJson);
+            var request = new GetOperationClaimsRequest(_packageSourceRepository, _serviceIndex);
 
-            var json = TestUtilities.Serialize(request);
+            var json = JsonSerializer.Serialize(request, PluginJsonContext.Default.GetOperationClaimsRequest);
 
             Assert.Equal("{\"PackageSourceRepository\":\"A\",\"ServiceIndex\":{\"B\":\"C\"}}", json);
         }
@@ -39,24 +37,10 @@ namespace NuGet.Protocol.Plugins.Tests
         [InlineData("{\"PackageSourceRepository\":\"A\",\"ServiceIndex\":{\"B\":\"C\"}}", "{\"B\":\"C\"}")]
         public void JsonDeserialization_ReturnsCorrectObject(string json, string serviceIndex)
         {
-            var request = JsonSerializationUtilities.Deserialize<GetOperationClaimsRequest>(json);
+            var request = JsonSerializer.Deserialize(json, PluginJsonContext.Default.GetOperationClaimsRequest);
 
             Assert.Equal("A", request.PackageSourceRepository);
-            Assert.Equal(serviceIndex, request.ServiceIndex.ToString(Formatting.None));
-        }
-
-        [Theory]
-        [InlineData("{\"ServiceIndex\":\"\"}")]
-        [InlineData("{\"ServiceIndex\":3}")]
-        public void JsonDeserialization_ThrowsForInvalidServiceIndexValue(string json)
-        {
-            Assert.Throws<JsonSerializationException>(
-                () => JsonSerializationUtilities.Deserialize<GetOperationClaimsRequest>(json));
-        }
-
-        private sealed class A
-        {
-            public string B { get; set; }
+            Assert.Equal(serviceIndex, request.ServiceIndex);
         }
     }
 }

@@ -6,7 +6,6 @@
 using System;
 using System.Globalization;
 using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 
 namespace NuGet.Protocol.Plugins
 {
@@ -24,7 +23,9 @@ namespace NuGet.Protocol.Plugins
         /// <summary>
         /// Gets the service index (index.json) for the package source repository.
         /// </summary>
-        public JObject ServiceIndex { get; }
+        [Newtonsoft.Json.JsonConverter(typeof(NsjRawJsonStringConverter))]
+        [System.Text.Json.Serialization.JsonConverter(typeof(RawJsonStringConverter))]
+        public string ServiceIndex { get; }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="GetServiceIndexResponse" /> class.
@@ -37,7 +38,7 @@ namespace NuGet.Protocol.Plugins
         /// is <see cref="MessageResponseCode.Success" /> and <paramref name="serviceIndex" />
         /// is <see langword="null" />.</exception>
         [JsonConstructor]
-        public GetServiceIndexResponse(MessageResponseCode responseCode, JObject serviceIndex)
+        public GetServiceIndexResponse(MessageResponseCode responseCode, string serviceIndex)
         {
             if (!Enum.IsDefined(typeof(MessageResponseCode), responseCode))
             {

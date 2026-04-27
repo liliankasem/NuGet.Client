@@ -4,7 +4,6 @@
 #nullable disable
 
 using Newtonsoft.Json;
-using Newtonsoft.Json.Linq;
 
 namespace NuGet.Protocol.Plugins
 {
@@ -22,7 +21,9 @@ namespace NuGet.Protocol.Plugins
         /// <summary>
         /// Gets the service index (index.json) for the <see cref="PackageSourceRepository" />.
         /// </summary>
-        public JObject ServiceIndex { get; }
+        [Newtonsoft.Json.JsonConverter(typeof(NsjRawJsonStringConverter))]
+        [System.Text.Json.Serialization.JsonConverter(typeof(RawJsonStringConverter))]
+        public string ServiceIndex { get; }
 
         /// <summary>
         /// Initializes a new instance of the <see cref="GetOperationClaimsRequest" /> class.
@@ -31,7 +32,7 @@ namespace NuGet.Protocol.Plugins
         /// <param name="serviceIndex">The service index (index.json).</param>
         /// <remarks>Both packageSourceRepository and service index can be null. If they are, the operation claims request is considered as source agnostic</remarks>
         [JsonConstructor]
-        public GetOperationClaimsRequest(string packageSourceRepository, JObject serviceIndex)
+        public GetOperationClaimsRequest(string packageSourceRepository, string serviceIndex)
         {
             PackageSourceRepository = packageSourceRepository;
             ServiceIndex = serviceIndex;
