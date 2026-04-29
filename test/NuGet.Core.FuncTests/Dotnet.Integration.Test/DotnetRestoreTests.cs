@@ -4606,8 +4606,8 @@ EndGlobal";
             lockFile.LogMessages.Should().NotBeEmpty(because: "the assets file should contain an error log about the invalid TargetFramework");
             lockFile.LogMessages[0].Code.Should().Be(NuGetLogCode.NU1105,
                 because: "the project should have a NU1105 error for the invalid TargetFramework");
-            lockFile.LogMessages[0].Message.Should().Contain("TargetFramework",
-                because: "the error message should mention TargetFramework to help the user understand the problem");
+            lockFile.LogMessages[0].Message.Should().Contain("invalid frameworks",
+                because: "the error message should mention invalid frameworks to help the user understand the problem");
         }
 
         private void AssertRelatedProperty(IList<LockFileItem> items, string path, string related)
