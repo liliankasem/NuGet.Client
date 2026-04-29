@@ -4450,6 +4450,166 @@ EndGlobal";
             projectALockFile.LogMessages.Should().NotBeEmpty(because: "ProjectA's assets file should contain error logs about the unresolvable reference to ProjectB");
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void DotnetRestore_SolutionWithCPMBadPackageVersion_ErrorAttributedToProject(bool useStaticGraphRestore)
+        {
+            using SimpleTestPathContext pathContext = _dotnetFixture.CreateSimpleTestPathContext();
+            var testDirectory = pathContext.SolutionRoot;
+
+            // Create ProjectA (valid)
+            var projectAName = "ProjectA";
+            var projectADirectory = Path.Combine(testDirectory, projectAName);
+            var projectAFile = Path.Combine(projectADirectory, $"{projectAName}.csproj");
+            _dotnetFixture.CreateDotnetNewProject(testDirectory, projectAName, "classlib", testOutputHelper: _testOutputHelper);
+
+            using (var stream = File.Open(projectAFile, FileMode.Open, FileAccess.ReadWrite))
+            {
+                var xml = XDocument.Load(stream);
+                ProjectFileUtils.AddItem(
+                    xml,
+                    "PackageReference",
+                    "Newtonsoft.Json",
+                    string.Empty,
+                    new Dictionary<string, string>(),
+                    new Dictionary<string, string>());
+                ProjectFileUtils.WriteXmlToFile(xml, stream);
+            }
+
+            // Create ProjectB (valid) with a package reference
+            var projectBName = "ProjectB";
+            var projectBDirectory = Path.Combine(testDirectory, projectBName);
+            var projectBFile = Path.Combine(projectBDirectory, $"{projectBName}.csproj");
+            _dotnetFixture.CreateDotnetNewProject(testDirectory, projectBName, "classlib", testOutputHelper: _testOutputHelper);
+
+            using (var stream = File.Open(projectBFile, FileMode.Open, FileAccess.ReadWrite))
+            {
+                var xml = XDocument.Load(stream);
+                ProjectFileUtils.AddItem(
+                    xml,
+                    "PackageReference",
+                    "NuGet.Versioning",
+                    string.Empty,
+                    new Dictionary<string, string>(),
+                    new Dictionary<string, string>());
+                ProjectFileUtils.WriteXmlToFile(xml, stream);
+            }
+
+            // Create Directory.Packages.props with CPM enabled and a bad version for one package
+            var directoryPackagesProps = Path.Combine(testDirectory, "Directory.Packages.props");
+            File.WriteAllText(directoryPackagesProps,
+@"<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include=""Newtonsoft.Json"" Version=""13.0.3"" />
+    <PackageVersion Include=""NuGet.Versioning"" Version=""1.0.badversion"" />
+  </ItemGroup>
+</Project>");
+
+            // Create a solution containing both projects
+            var solutionName = "TestSolution";
+            _dotnetFixture.RunDotnetExpectSuccess(testDirectory, $"new sln --name {solutionName}", testOutputHelper: _testOutputHelper);
+            var solutionFile = Path.Combine(testDirectory, $"{solutionName}.slnx");
+            _dotnetFixture.RunDotnetExpectSuccess(testDirectory, $"sln {solutionFile} add {projectAFile} {projectBFile}", testOutputHelper: _testOutputHelper);
+
+            // Act - restore the solution
+            var additionalArgs = useStaticGraphRestore ? "/p:RestoreUseStaticGraphEvaluation=true" : string.Empty;
+            var result = _dotnetFixture.RunDotnetExpectFailure(testDirectory, $"restore {solutionFile} {additionalArgs}", testOutputHelper: _testOutputHelper);
+
+            // Assert - the restore should fail with the error attributed to ProjectB
+            result.ExitCode.Should().NotBe(0);
+            result.AllOutput.Should().Contain("ProjectB",
+                because: "the error should be attributed to the project with the bad package version");
+
+            // Assert - ProjectB's assets file should exist and contain a NU1105 log entry
+            var lockFileFormat = new LockFileFormat();
+            var projectBAssetsFile = Path.Combine(projectBDirectory, "obj", "project.assets.json");
+            File.Exists(projectBAssetsFile).Should().BeTrue(because: "ProjectB should get an assets file with the NU1105 error about the bad version");
+            var projectBLockFile = lockFileFormat.Read(projectBAssetsFile);
+            projectBLockFile.LogMessages.Should().NotBeEmpty(because: "ProjectB's assets file should contain an error log about the bad version");
+            projectBLockFile.LogMessages[0].Code.Should().Be(NuGetLogCode.NU1105,
+                because: "ProjectB should have a NU1105 error for the bad package version");
+
+            // Assert - ProjectA's assets file should exist (it has a valid version and should restore fine)
+            var projectAAssetsFile = Path.Combine(projectADirectory, "obj", "project.assets.json");
+            File.Exists(projectAAssetsFile).Should().BeTrue(because: "ProjectA should still get an assets file since its packages are valid");
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task DotnetRestore_CPMProjectWithSemicolonInTargetFramework_ErrorAttributedToProject(bool useStaticGraphRestore)
+        {
+            // https://github.com/NuGet/Home/issues/14605
+            using SimpleTestPathContext pathContext = _dotnetFixture.CreateSimpleTestPathContext();
+            var testDirectory = pathContext.SolutionRoot;
+
+            // Create a local package
+            var packageX = new SimpleTestPackageContext("PackageX", "1.0.0");
+            await SimpleTestPackageUtility.CreatePackagesAsync(pathContext.PackageSource, packageX);
+
+            // Create a project with TargetFramework (singular) containing semicolons — common mistake for multi-targeting
+            var projectName = "ProjectA";
+            var projectDirectory = Path.Combine(testDirectory, projectName);
+            var projectFile = Path.Combine(projectDirectory, $"{projectName}.csproj");
+            _dotnetFixture.CreateDotnetNewProject(testDirectory, projectName, "classlib", testOutputHelper: _testOutputHelper);
+
+            using (var stream = File.Open(projectFile, FileMode.Open, FileAccess.ReadWrite))
+            {
+                var xml = XDocument.Load(stream);
+                ProjectFileUtils.SetTargetFrameworkForProject(xml, "TargetFramework", "net10.0;net8.0");
+                ProjectFileUtils.AddItem(
+                    xml,
+                    "PackageReference",
+                    "PackageX",
+                    string.Empty,
+                    new Dictionary<string, string>(),
+                    new Dictionary<string, string>());
+                ProjectFileUtils.WriteXmlToFile(xml, stream);
+            }
+
+            // Create Directory.Packages.props with CPM enabled
+            var directoryPackagesProps = Path.Combine(testDirectory, "Directory.Packages.props");
+            File.WriteAllText(directoryPackagesProps,
+@"<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include=""PackageX"" Version=""1.0.0"" />
+  </ItemGroup>
+</Project>");
+
+            // Create a solution containing the project
+            var solutionName = "TestSolution";
+            _dotnetFixture.RunDotnetExpectSuccess(testDirectory, $"new sln --name {solutionName}", testOutputHelper: _testOutputHelper);
+            var solutionFile = Path.Combine(testDirectory, $"{solutionName}.slnx");
+            _dotnetFixture.RunDotnetExpectSuccess(testDirectory, $"sln {solutionFile} add {projectFile}", testOutputHelper: _testOutputHelper);
+
+            // Act - restore the solution
+            var additionalArgs = useStaticGraphRestore ? "/p:RestoreUseStaticGraphEvaluation=true" : string.Empty;
+            var result = _dotnetFixture.RunDotnetExpectFailure(testDirectory, $"restore {solutionFile} {additionalArgs}", testOutputHelper: _testOutputHelper);
+
+            // Assert - the restore should fail with the error attributed to the project
+            result.ExitCode.Should().NotBe(0);
+            result.AllOutput.Should().Contain(projectName,
+                because: "the error should be attributed to the project with the invalid TargetFramework");
+
+            // Assert - the assets file should exist and contain a NU1105 log entry
+            var lockFileFormat = new LockFileFormat();
+            var assetsFile = Path.Combine(projectDirectory, "obj", "project.assets.json");
+            File.Exists(assetsFile).Should().BeTrue(because: "the project should get an assets file with the NU1105 error about its invalid TargetFramework");
+            var lockFile = lockFileFormat.Read(assetsFile);
+            lockFile.LogMessages.Should().NotBeEmpty(because: "the assets file should contain an error log about the invalid TargetFramework");
+            lockFile.LogMessages[0].Code.Should().Be(NuGetLogCode.NU1105,
+                because: "the project should have a NU1105 error for the invalid TargetFramework");
+            lockFile.LogMessages[0].Message.Should().Contain("TargetFramework",
+                because: "the error message should mention TargetFramework to help the user understand the problem");
+        }
+
         private void AssertRelatedProperty(IList<LockFileItem> items, string path, string related)
         {
             var item = items.Single(i => i.Path.Equals(path));
