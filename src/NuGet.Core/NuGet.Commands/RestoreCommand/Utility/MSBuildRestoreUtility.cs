@@ -47,6 +47,18 @@ namespace NuGet.Commands
         /// <param name="readOnly"><see langword="true" /> to indicate that the <see cref="DependencyGraphSpec" /> is considered read-only and won't be changed, otherwise <see langword="false" />.</param>
         public static DependencyGraphSpec GetDependencySpec(IEnumerable<IMSBuildItem> items, bool readOnly)
         {
+            (DependencyGraphSpec dgSpec, _) = GetDependencySpec(items, readOnly, collectAdditionalMessages: false);
+            return dgSpec;
+        }
+
+        /// <summary>
+        /// Creates a <see cref="DependencyGraphSpec" /> from the specified MSBuild items, collecting errors for projects that fail to create a <see cref="PackageSpec"/>.
+        /// </summary>
+        /// <param name="items">An <see cref="IEnumerable{T}" /> of <see cref="IMSBuildItem" /> objects representing the MSBuild items gathered for restore.</param>
+        /// <param name="readOnly"><see langword="true" /> to indicate that the <see cref="DependencyGraphSpec" /> is considered read-only and won't be changed, otherwise <see langword="false" />.</param>
+        /// <param name="collectAdditionalMessages"><see langword="true" /> to collect errors as additional messages instead of throwing, otherwise <see langword="false" />.</param>
+        public static (DependencyGraphSpec, IReadOnlyList<IAssetsLogMessage>) GetDependencySpec(IEnumerable<IMSBuildItem> items, bool readOnly, bool collectAdditionalMessages)
+        {
             if (items == null)
             {
                 throw new ArgumentNullException(nameof(items));
@@ -85,8 +97,41 @@ namespace NuGet.Commands
                 }
             }
 
+            var additionalMessages = collectAdditionalMessages ? new List<IAssetsLogMessage>() : null;
+
             // Add projects
-            var validProjectSpecs = itemsById.Values.Select(GetPackageSpec).Where(e => e != null);
+            var validProjectSpecs = new List<PackageSpec>();
+            foreach (var projectItems in itemsById.Values)
+            {
+                PackageSpec spec = null;
+                try
+                {
+                    spec = GetPackageSpec(projectItems);
+                }
+#pragma warning disable CA1031 // We intentionally catch all non-cancellation exceptions to attribute errors to the correct project.
+                catch (Exception e) when (collectAdditionalMessages && e is not OperationCanceledException)
+#pragma warning restore CA1031
+                {
+                    spec = CreateErrorSpecFromItems(projectItems, e.Message, additionalMessages);
+                }
+
+                // Check for non-specific (invalid) target frameworks that would cause SpecValidationUtility to throw.
+                // This handles cases like TargetFramework=invalid which parses to Unsupported,invalid,0.0.
+                if (spec != null && collectAdditionalMessages)
+                {
+                    var invalidFrameworks = spec.TargetFrameworks?.Where(tf => !tf.FrameworkName.IsSpecificFramework).ToList();
+                    if (invalidFrameworks?.Count > 0)
+                    {
+                        var invalidNames = string.Join(", ", invalidFrameworks.Select(tf => $"'{tf.TargetAlias}'"));
+                        spec = CreateErrorSpecFromItems(projectItems, $"Invalid target framework {invalidNames}.", additionalMessages);
+                    }
+                }
+
+                if (spec != null)
+                {
+                    validProjectSpecs.Add(spec);
+                }
+            }
 
             foreach (var spec in validProjectSpecs)
             {
@@ -124,7 +169,7 @@ namespace NuGet.Commands
                 graphSpec.AddRestore(projectUniqueName);
             }
 
-            return graphSpec;
+            return (graphSpec, (IReadOnlyList<IAssetsLogMessage>)additionalMessages ?? Array.Empty<IAssetsLogMessage>());
         }
 
         /// <summary>
@@ -298,6 +343,72 @@ namespace NuGet.Commands
             }
 
             return result;
+        }
+
+        /// <summary>
+        /// Creates a minimal <see cref="PackageSpec"/> with an error message for a project that failed during <see cref="GetPackageSpec"/>.
+        /// The error is recorded as an additional message so it gets attributed to the correct project in the assets file.
+        /// </summary>
+        private static PackageSpec CreateErrorSpecFromItems(IEnumerable<IMSBuildItem> items, string errorDetails, List<IAssetsLogMessage> additionalMessages)
+        {
+            var specItem = GetItemByType(items, "projectSpec").FirstOrDefault();
+            if (specItem == null)
+            {
+                return null;
+            }
+
+            var projectPath = specItem.GetProperty("ProjectPath");
+            var projectName = specItem.GetProperty("ProjectName") ?? Path.GetFileNameWithoutExtension(projectPath);
+            var outputPath = specItem.GetProperty("OutputPath");
+            var packagesPath = specItem.GetProperty("PackagesPath");
+
+            if (string.IsNullOrEmpty(outputPath))
+            {
+                outputPath = Path.Combine(Path.GetDirectoryName(projectPath), "obj");
+            }
+
+            var message = string.Format(
+                CultureInfo.CurrentCulture,
+                Strings.Error_ReadingProjectInformation,
+                projectName,
+                errorDetails);
+
+            var restoreLogMessage = RestoreLogMessage.CreateError(NuGetLogCode.NU1105, message);
+            restoreLogMessage.ProjectPath = projectPath;
+            restoreLogMessage.FilePath = projectPath;
+            additionalMessages.Add(AssetsLogMessage.Create(restoreLogMessage));
+
+            var errorSpec = new PackageSpec
+            {
+                FilePath = projectPath,
+                Name = projectName,
+                RestoreMetadata = new ProjectRestoreMetadata()
+                {
+                    ProjectUniqueName = specItem.GetProperty("ProjectUniqueName") ?? projectPath,
+                    ProjectStyle = ProjectStyle.PackageReference,
+                    ProjectPath = projectPath,
+                    OutputPath = outputPath,
+                    CacheFilePath = NoOpRestoreUtilities.GetProjectCacheFilePath(outputPath, projectPath),
+                    PackagesPath = packagesPath,
+                }
+            };
+
+            foreach (var source in MSBuildStringUtility.Split(specItem.GetProperty("Sources")))
+            {
+                errorSpec.RestoreMetadata.Sources.Add(new PackageSource(FixSourcePath(source)));
+            }
+
+            foreach (var configFilePath in MSBuildStringUtility.Split(specItem.GetProperty("ConfigFilePaths")))
+            {
+                errorSpec.RestoreMetadata.ConfigFilePaths.Add(configFilePath);
+            }
+
+            foreach (var folder in MSBuildStringUtility.Split(specItem.GetProperty("FallbackFolders")))
+            {
+                errorSpec.RestoreMetadata.FallbackFolders.Add(folder);
+            }
+
+            return errorSpec;
         }
 
         /// <summary>

@@ -4221,6 +4221,235 @@ EndGlobal";
             buildResult.AllOutput.Should().Contain("NU1702");
         }
 
+        // Repro tests for https://github.com/NuGet/Home/issues/12470
+        // and https://github.com/NuGet/Home/issues/13772
+        // When a referenced project has an empty/invalid TargetFramework, the error should be attributed
+        // to the offending project (ProjectB), not the referencing project (ProjectA) or the solution.
+        [Theory]
+        [InlineData("", false)]
+        [InlineData("invalid", false)]
+        [InlineData("net8.0;net472", false)]
+        [InlineData("", true)]
+        [InlineData("invalid", true)]
+        [InlineData("net8.0;net472", true)]
+        public void DotnetRestore_ProjectReferencesProjectWithInvalidTargetFramework_ErrorAttributedToReferencedProject(string invalidTargetFramework, bool useStaticGraphRestore)
+        {
+            using SimpleTestPathContext pathContext = _dotnetFixture.CreateSimpleTestPathContext();
+            var testDirectory = pathContext.SolutionRoot;
+
+            // Create ProjectB with an invalid TargetFramework
+            var projectBName = "ProjectB";
+            var projectBDirectory = Path.Combine(testDirectory, projectBName);
+            var projectBFile = Path.Combine(projectBDirectory, $"{projectBName}.csproj");
+            _dotnetFixture.CreateDotnetNewProject(testDirectory, projectBName, "classlib", testOutputHelper: _testOutputHelper);
+
+            using (var stream = File.Open(projectBFile, FileMode.Open, FileAccess.ReadWrite))
+            {
+                var xml = XDocument.Load(stream);
+                ProjectFileUtils.SetTargetFrameworkForProject(xml, "TargetFramework", invalidTargetFramework);
+                ProjectFileUtils.WriteXmlToFile(xml, stream);
+            }
+
+            // Create ProjectA (valid TFM) with a ProjectReference to ProjectB
+            var projectAName = "ProjectA";
+            var projectADirectory = Path.Combine(testDirectory, projectAName);
+            var projectAFile = Path.Combine(projectADirectory, $"{projectAName}.csproj");
+            _dotnetFixture.CreateDotnetNewProject(testDirectory, projectAName, "classlib", testOutputHelper: _testOutputHelper);
+
+            using (var stream = File.Open(projectAFile, FileMode.Open, FileAccess.ReadWrite))
+            {
+                var xml = XDocument.Load(stream);
+                ProjectFileUtils.AddItem(
+                    xml,
+                    "ProjectReference",
+                    projectBFile,
+                    string.Empty,
+                    new Dictionary<string, string>(),
+                    new Dictionary<string, string>());
+                ProjectFileUtils.WriteXmlToFile(xml, stream);
+            }
+
+            // Act - restore ProjectA (which references ProjectB with the bad TFM)
+            var additionalArgs = useStaticGraphRestore ? "/p:RestoreUseStaticGraphEvaluation=true" : string.Empty;
+            var result = _dotnetFixture.RestoreProjectExpectFailure(projectADirectory, projectAName, additionalArgs, testOutputHelper: _testOutputHelper);
+
+            // Assert - the restore should fail and attribute the error to ProjectB (the offending project)
+            result.ExitCode.Should().NotBe(0);
+            result.AllOutput.Should().Contain("ProjectB",
+                because: "the error should be attributed to the offending project (ProjectB), not the referencing project (ProjectA). See https://github.com/NuGet/Home/issues/12470");
+
+            // Assert - ProjectB's assets file should exist and contain a NU1105 log entry about the invalid TargetFramework
+            var lockFileFormat = new LockFileFormat();
+            var projectBAssetsFile = Path.Combine(projectBDirectory, "obj", "project.assets.json");
+            File.Exists(projectBAssetsFile).Should().BeTrue(because: "ProjectB should get an assets file with the NU1105 error about its invalid TargetFramework");
+            var projectBLockFile = lockFileFormat.Read(projectBAssetsFile);
+            projectBLockFile.LogMessages.Should().NotBeEmpty(because: "ProjectB's assets file should contain an error log about the invalid TargetFramework");
+            projectBLockFile.LogMessages[0].Code.Should().Be(NuGetLogCode.NU1105,
+                because: "ProjectB should have a NU1105 error for the invalid TargetFramework");
+
+            // Assert - ProjectA's assets file should exist and contain error logs about the unresolvable reference to ProjectB
+            var projectAAssetsFile = Path.Combine(projectADirectory, "obj", "project.assets.json");
+            File.Exists(projectAAssetsFile).Should().BeTrue(because: "ProjectA should still get an assets file even though its dependency ProjectB failed");
+            var projectALockFile = lockFileFormat.Read(projectAAssetsFile);
+            projectALockFile.LogMessages.Should().NotBeEmpty(because: "ProjectA's assets file should contain error logs about the unresolvable reference to ProjectB");
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void DotnetRestore_ProjectWithBadVersion_ErrorAttributedToProject(bool useStaticGraphRestore)
+        {
+            using SimpleTestPathContext pathContext = _dotnetFixture.CreateSimpleTestPathContext();
+            var testDirectory = pathContext.SolutionRoot;
+
+            // Create a project with a bad Version
+            var projectName = "ProjectA";
+            var projectDirectory = Path.Combine(testDirectory, projectName);
+            var projectFile = Path.Combine(projectDirectory, $"{projectName}.csproj");
+            _dotnetFixture.CreateDotnetNewProject(testDirectory, projectName, "classlib", testOutputHelper: _testOutputHelper);
+
+            using (var stream = File.Open(projectFile, FileMode.Open, FileAccess.ReadWrite))
+            {
+                var xml = XDocument.Load(stream);
+                xml.Root.Descendants("PropertyGroup").First().Add(new XElement("Version", "1.0.badversion"));
+                ProjectFileUtils.WriteXmlToFile(xml, stream);
+            }
+
+            // Act - restore the project with the bad Version
+            var additionalArgs = useStaticGraphRestore ? "/p:RestoreUseStaticGraphEvaluation=true" : string.Empty;
+            var result = _dotnetFixture.RestoreProjectExpectFailure(projectDirectory, projectName, additionalArgs, testOutputHelper: _testOutputHelper);
+
+            // Assert - the restore should fail with NU1105 attributed to the project
+            result.ExitCode.Should().NotBe(0);
+            result.AllOutput.Should().Contain(projectName,
+                because: "the error should be attributed to the project with the bad Version");
+
+            // Assert - the assets file should exist and contain a NU1105 log entry about the bad version
+            var lockFileFormat = new LockFileFormat();
+            var assetsFile = Path.Combine(projectDirectory, "obj", "project.assets.json");
+            File.Exists(assetsFile).Should().BeTrue(because: "the project should get an assets file with the NU1105 error about its bad Version");
+            var lockFile = lockFileFormat.Read(assetsFile);
+            lockFile.LogMessages.Should().NotBeEmpty(because: "the assets file should contain an error log about the bad Version");
+            lockFile.LogMessages[0].Code.Should().Be(NuGetLogCode.NU1105,
+                because: "the project should have a NU1105 error for the bad Version");
+        }
+
+        // https://github.com/NuGet/Home/issues/11230
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void DotnetRestore_ProjectWithInvalidNuGetVersion_CreatesAssetsFileWithError(bool useStaticGraphRestore)
+        {
+            using SimpleTestPathContext pathContext = _dotnetFixture.CreateSimpleTestPathContext();
+            var testDirectory = pathContext.SolutionRoot;
+
+            // Create a project with a version that is valid semver but not a valid NuGet version (e.g. iOS app version)
+            var projectName = "ProjectA";
+            var projectDirectory = Path.Combine(testDirectory, projectName);
+            var projectFile = Path.Combine(projectDirectory, $"{projectName}.csproj");
+            _dotnetFixture.CreateDotnetNewProject(testDirectory, projectName, "classlib", testOutputHelper: _testOutputHelper);
+
+            using (var stream = File.Open(projectFile, FileMode.Open, FileAccess.ReadWrite))
+            {
+                var xml = XDocument.Load(stream);
+                xml.Root.Descendants("PropertyGroup").First().Add(new XElement("Version", "3.1.3a1"));
+                ProjectFileUtils.WriteXmlToFile(xml, stream);
+            }
+
+            // Act - restore the project with the invalid NuGet version
+            var additionalArgs = useStaticGraphRestore ? "/p:RestoreUseStaticGraphEvaluation=true" : string.Empty;
+            var result = _dotnetFixture.RestoreProjectExpectFailure(projectDirectory, projectName, additionalArgs, testOutputHelper: _testOutputHelper);
+
+            // Assert - the restore should fail with the error attributed to the project
+            result.ExitCode.Should().NotBe(0);
+            result.AllOutput.Should().Contain(projectName,
+                because: "the error should be attributed to the project with the invalid version");
+
+            // Assert - the assets file should exist and contain a NU1105 log entry
+            var lockFileFormat = new LockFileFormat();
+            var assetsFile = Path.Combine(projectDirectory, "obj", "project.assets.json");
+            File.Exists(assetsFile).Should().BeTrue(because: "the project should get an assets file with the NU1105 error about its invalid version");
+            var lockFile = lockFileFormat.Read(assetsFile);
+            lockFile.LogMessages.Should().NotBeEmpty(because: "the assets file should contain an error log about the invalid version");
+            lockFile.LogMessages[0].Code.Should().Be(NuGetLogCode.NU1105,
+                because: "the project should have a NU1105 error for the invalid version");
+        }
+
+        [Theory]
+        [InlineData("", false)]
+        [InlineData("invalid", false)]
+        [InlineData("net8.0;net472", false)]
+        [InlineData("", true)]
+        [InlineData("invalid", true)]
+        [InlineData("net8.0;net472", true)]
+        public void DotnetRestore_SolutionWithProjectWithInvalidTargetFramework_ErrorAttributedToReferencedProject(string invalidTargetFramework, bool useStaticGraphRestore)
+        {
+            using SimpleTestPathContext pathContext = _dotnetFixture.CreateSimpleTestPathContext();
+            var testDirectory = pathContext.SolutionRoot;
+
+            // Create ProjectB with an invalid TargetFramework
+            var projectBName = "ProjectB";
+            var projectBDirectory = Path.Combine(testDirectory, projectBName);
+            var projectBFile = Path.Combine(projectBDirectory, $"{projectBName}.csproj");
+            _dotnetFixture.CreateDotnetNewProject(testDirectory, projectBName, "classlib", testOutputHelper: _testOutputHelper);
+
+            using (var stream = File.Open(projectBFile, FileMode.Open, FileAccess.ReadWrite))
+            {
+                var xml = XDocument.Load(stream);
+                ProjectFileUtils.SetTargetFrameworkForProject(xml, "TargetFramework", invalidTargetFramework);
+                ProjectFileUtils.WriteXmlToFile(xml, stream);
+            }
+
+            // Create ProjectA (valid TFM) with a ProjectReference to ProjectB
+            var projectAName = "ProjectA";
+            var projectADirectory = Path.Combine(testDirectory, projectAName);
+            var projectAFile = Path.Combine(projectADirectory, $"{projectAName}.csproj");
+            _dotnetFixture.CreateDotnetNewProject(testDirectory, projectAName, "classlib", testOutputHelper: _testOutputHelper);
+
+            using (var stream = File.Open(projectAFile, FileMode.Open, FileAccess.ReadWrite))
+            {
+                var xml = XDocument.Load(stream);
+                ProjectFileUtils.AddItem(
+                    xml,
+                    "ProjectReference",
+                    projectBFile,
+                    string.Empty,
+                    new Dictionary<string, string>(),
+                    new Dictionary<string, string>());
+                ProjectFileUtils.WriteXmlToFile(xml, stream);
+            }
+
+            // Create a solution containing both projects
+            var solutionName = "TestSolution";
+            _dotnetFixture.RunDotnetExpectSuccess(testDirectory, $"new sln --name {solutionName}", testOutputHelper: _testOutputHelper);
+            var solutionFile = Path.Combine(testDirectory, $"{solutionName}.slnx");
+            _dotnetFixture.RunDotnetExpectSuccess(testDirectory, $"sln {solutionFile} add {projectAFile} {projectBFile}", testOutputHelper: _testOutputHelper);
+
+            // Act - restore the solution
+            var additionalArgs = useStaticGraphRestore ? "/p:RestoreUseStaticGraphEvaluation=true" : string.Empty;
+            var result = _dotnetFixture.RunDotnetExpectFailure(testDirectory, $"restore {solutionFile} {additionalArgs}", testOutputHelper: _testOutputHelper);
+
+            // Assert - the restore should fail and attribute the error to ProjectB (the offending project)
+            result.ExitCode.Should().NotBe(0);
+            result.AllOutput.Should().Contain("ProjectB",
+                because: "the error should be attributed to the offending project (ProjectB), not the solution. See https://github.com/NuGet/Home/issues/12470");
+
+            // Assert - ProjectB's assets file should exist and contain a NU1105 log entry about the invalid TargetFramework
+            var lockFileFormat = new LockFileFormat();
+            var projectBAssetsFile = Path.Combine(projectBDirectory, "obj", "project.assets.json");
+            File.Exists(projectBAssetsFile).Should().BeTrue(because: "ProjectB should get an assets file with the NU1105 error about its invalid TargetFramework");
+            var projectBLockFile = lockFileFormat.Read(projectBAssetsFile);
+            projectBLockFile.LogMessages.Should().NotBeEmpty(because: "ProjectB's assets file should contain an error log about the invalid TargetFramework");
+            projectBLockFile.LogMessages[0].Code.Should().Be(NuGetLogCode.NU1105,
+                because: "ProjectB should have a NU1105 error for the invalid TargetFramework");
+
+            // Assert - ProjectA's assets file should exist and contain error logs about the unresolvable reference to ProjectB
+            var projectAAssetsFile = Path.Combine(projectADirectory, "obj", "project.assets.json");
+            File.Exists(projectAAssetsFile).Should().BeTrue(because: "ProjectA should still get an assets file even though its dependency ProjectB failed");
+            var projectALockFile = lockFileFormat.Read(projectAAssetsFile);
+            projectALockFile.LogMessages.Should().NotBeEmpty(because: "ProjectA's assets file should contain error logs about the unresolvable reference to ProjectB");
+        }
+
         private void AssertRelatedProperty(IList<LockFileItem> items, string path, string related)
         {
             var item = items.Single(i => i.Path.Equals(path));
