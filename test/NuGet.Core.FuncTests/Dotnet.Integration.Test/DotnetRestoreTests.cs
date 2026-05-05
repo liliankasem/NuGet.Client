@@ -4600,16 +4600,10 @@ EndGlobal";
             result.AllOutput.Should().Contain(projectName,
                 because: "the error should be attributed to the project with the invalid TargetFramework");
 
-            // Assert - the assets file should exist and contain a NU1105 log entry
-            var lockFileFormat = new LockFileFormat();
+            // Assert - no assets file since SpecValidationUtility rejects the non-specific framework
+            // https://github.com/NuGet/Home/issues/12943 tracks generating assets files in all error scenarios
             var assetsFile = Path.Combine(projectDirectory, "obj", "project.assets.json");
-            File.Exists(assetsFile).Should().BeTrue(because: "the project should get an assets file with the NU1105 error about its invalid TargetFramework");
-            var lockFile = lockFileFormat.Read(assetsFile);
-            lockFile.LogMessages.Should().NotBeEmpty(because: "the assets file should contain an error log about the invalid TargetFramework");
-            lockFile.LogMessages[0].Code.Should().Be(NuGetLogCode.NU1105,
-                because: "the project should have a NU1105 error for the invalid TargetFramework");
-            lockFile.LogMessages[0].Message.Should().Contain("Invalid target framework",
-                because: "the error message should mention invalid frameworks to help the user understand the problem");
+            File.Exists(assetsFile).Should().BeFalse(because: "SpecValidationUtility rejects invalid frameworks before an assets file is written");
         }
 
         private void AssertRelatedProperty(IList<LockFileItem> items, string path, string related)

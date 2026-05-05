@@ -216,6 +216,10 @@ namespace NuGet.Commands
                 result.RestoreMetadata.ProjectPath = specItem.GetProperty("ProjectPath");
                 result.RestoreMetadata.ProjectUniqueName = specItem.GetProperty("ProjectUniqueName");
 
+                // Add CrossTargeting flag early so that methods like AddPackageReferences and AddProjectReferences
+                // can use it to determine whether to split TargetFrameworks metadata on items.
+                result.RestoreMetadata.CrossTargeting = IsPropertyTrue(specItem, "CrossTargeting");
+
                 if (string.IsNullOrEmpty(result.Name))
                 {
                     result.Name = result.RestoreMetadata.ProjectName
@@ -276,9 +280,6 @@ namespace NuGet.Commands
 
                     // Add RIDs and Supports
                     result.RuntimeGraph = GetRuntimeGraph(specItem);
-
-                    // Add CrossTargeting flag
-                    result.RestoreMetadata.CrossTargeting = IsPropertyTrue(specItem, "CrossTargeting");
 
                     // Add RestoreLegacyPackagesDirectory flag
                     result.RestoreMetadata.LegacyPackagesDirectory = IsPropertyTrue(
@@ -644,8 +645,9 @@ namespace NuGet.Commands
                 aliasGroups.Add(alias, new List<ProjectRestoreReference>());
             }
 
+            var crossTargeting = spec.RestoreMetadata.CrossTargeting;
             var flatReferences = GetItemByType(items, "ProjectReference")
-                .Select(GetProjectRestoreReference);
+                .Select(item => GetProjectRestoreReference(item, crossTargeting));
 
             var comparer = PathUtility.GetStringComparerBasedOnOS();
 
@@ -683,9 +685,9 @@ namespace NuGet.Commands
             }
         }
 
-        private static Tuple<List<string>, ProjectRestoreReference> GetProjectRestoreReference(IMSBuildItem item)
+        private static Tuple<List<string>, ProjectRestoreReference> GetProjectRestoreReference(IMSBuildItem item, bool crossTargeting)
         {
-            var frameworks = GetFrameworks(item).ToList();
+            var frameworks = GetFrameworks(item, crossTargeting).ToList();
 
             var reference = new ProjectRestoreReference()
             {
@@ -749,7 +751,7 @@ namespace NuGet.Commands
                 // Get warning suppressions
                 var noWarn = MSBuildStringUtility.GetNuGetLogCodes(item.GetProperty("NoWarn"));
                 (var includeType, var suppressParent) = GetLibraryDependencyIncludeFlags(item);
-                IEnumerable<string> frameworks = GetFrameworks(item);
+                IEnumerable<string> frameworks = GetFrameworks(item, spec.RestoreMetadata.CrossTargeting);
                 string name = item.GetProperty("Id");
                 bool autoReferenced = IsPropertyTrue(item, "IsImplicitlyDefined");
                 VersionRange versionOverrideRange = GetVersionRange(item, defaultValue: null, "VersionOverride");
@@ -834,8 +836,7 @@ namespace NuGet.Commands
             {
                 var id = item.GetProperty("Id");
                 var versionString = item.GetProperty("VersionRange");
-                HashSet<string> tfms = GetFrameworks(item);
-
+                HashSet<string> tfms = GetFrameworks(item, spec.RestoreMetadata.CrossTargeting);
                 if (tfms.Count > 0)
                 {
                     foreach (var targetAlias in tfms)
@@ -899,7 +900,7 @@ namespace NuGet.Commands
 
                     var downloadDependency = new DownloadDependency(id, versionRange);
 
-                    var frameworks = GetFrameworks(item);
+                    var frameworks = GetFrameworks(item, spec.RestoreMetadata.CrossTargeting);
                     foreach (var framework in frameworks)
                     {
                         AddDownloadDependencyIfNotExist(spec, framework, downloadDependency);
@@ -932,8 +933,7 @@ namespace NuGet.Commands
             foreach (var item in GetItemByType(items, "FrameworkReference"))
             {
                 var frameworkReference = item.GetProperty("Id");
-                var frameworks = GetFrameworks(item);
-
+                var frameworks = GetFrameworks(item, spec.RestoreMetadata.CrossTargeting);
                 var privateAssets = item.GetProperty("PrivateAssets");
 
                 foreach (var framework in frameworks)
@@ -1007,19 +1007,26 @@ namespace NuGet.Commands
             return spec;
         }
 
-        private static HashSet<string> GetFrameworks(IMSBuildItem item)
+        private static HashSet<string> GetFrameworks(IMSBuildItem item, bool crossTargeting)
         {
-            return GetTargetFrameworkStrings(item);
+            return GetTargetFrameworkStrings(item, crossTargeting);
         }
 
-        private static HashSet<string> GetTargetFrameworkStrings(IMSBuildItem item)
+        private static HashSet<string> GetTargetFrameworkStrings(IMSBuildItem item, bool crossTargeting)
         {
             var frameworks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
             var frameworksString = item.GetProperty("TargetFrameworks");
             if (!string.IsNullOrEmpty(frameworksString))
             {
-                frameworks.UnionWith(MSBuildStringUtility.Split(frameworksString));
+                if (crossTargeting)
+                {
+                    frameworks.UnionWith(MSBuildStringUtility.Split(frameworksString));
+                }
+                else
+                {
+                    frameworks.Add(frameworksString);
+                }
             }
 
             return frameworks;
@@ -1253,14 +1260,15 @@ namespace NuGet.Commands
         }
 
         private static Dictionary<string, Dictionary<string, CentralPackageVersion>> CreateCentralVersionDependencies(IEnumerable<IMSBuildItem> items,
-            IList<TargetFrameworkInformation> specFrameworks)
+            IList<TargetFrameworkInformation> specFrameworks,
+            bool crossTargeting)
         {
             IEnumerable<IMSBuildItem> centralVersions = GetItemByType(items, "CentralPackageVersion")?.Distinct(MSBuildItemIdentityComparer.Default).ToList();
             var result = new Dictionary<string, Dictionary<string, CentralPackageVersion>>();
 
             foreach (IMSBuildItem cv in centralVersions)
             {
-                HashSet<string> tfms = GetFrameworks(cv);
+                HashSet<string> tfms = GetFrameworks(cv, crossTargeting);
                 string version = cv.GetProperty("VersionRange");
                 CentralPackageVersion centralPackageVersion = new CentralPackageVersion(cv.GetProperty("Id"), string.IsNullOrWhiteSpace(version) ? VersionRange.All : VersionRange.Parse(version));
 
@@ -1329,7 +1337,7 @@ namespace NuGet.Commands
 
         private static void AddCentralPackageVersions(PackageSpec spec, IEnumerable<IMSBuildItem> items)
         {
-            var centralVersionsDependencies = CreateCentralVersionDependencies(items, spec.TargetFrameworks);
+            var centralVersionsDependencies = CreateCentralVersionDependencies(items, spec.TargetFrameworks, spec.RestoreMetadata.CrossTargeting);
             foreach ((var targetAlias, var versions) in centralVersionsDependencies)
             {
                 var index = spec.TargetFrameworks.FirstIndex(f => targetAlias.Equals(f.TargetAlias, StringComparison.OrdinalIgnoreCase));
