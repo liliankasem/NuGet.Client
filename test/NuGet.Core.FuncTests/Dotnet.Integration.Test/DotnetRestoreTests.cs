@@ -4543,7 +4543,6 @@ EndGlobal";
         [InlineData(true)]
         public async Task DotnetRestore_CPMProjectWithSemicolonInTargetFramework_ErrorAttributedToProject(bool useStaticGraphRestore)
         {
-            // https://github.com/NuGet/Home/issues/14605
             using SimpleTestPathContext pathContext = _dotnetFixture.CreateSimpleTestPathContext();
             var testDirectory = pathContext.SolutionRoot;
 
@@ -4606,7 +4605,7 @@ EndGlobal";
             lockFile.LogMessages.Should().NotBeEmpty(because: "the assets file should contain an error log about the invalid TargetFramework");
             lockFile.LogMessages[0].Code.Should().Be(NuGetLogCode.NU1105,
                 because: "the project should have a NU1105 error for the invalid TargetFramework");
-            lockFile.LogMessages[0].Message.Should().Contain("invalid frameworks",
+            lockFile.LogMessages[0].Message.Should().Contain("Invalid target framework",
                 because: "the error message should mention invalid frameworks to help the user understand the problem");
         }
 
