@@ -115,18 +115,6 @@ namespace NuGet.Commands
                     spec = CreateErrorSpecFromItems(projectItems, e.Message, additionalMessages);
                 }
 
-                // Check for non-specific (invalid) target frameworks that would cause SpecValidationUtility to throw.
-                // This handles cases like TargetFramework=invalid which parses to Unsupported,invalid,0.0.
-                if (spec != null && collectAdditionalMessages)
-                {
-                    var invalidFrameworks = spec.TargetFrameworks?.Where(tf => !tf.FrameworkName.IsSpecificFramework).ToList();
-                    if (invalidFrameworks?.Count > 0)
-                    {
-                        var invalidNames = string.Join(", ", invalidFrameworks.Select(tf => $"'{tf.TargetAlias}'"));
-                        spec = CreateErrorSpecFromItems(projectItems, $"Invalid target framework {invalidNames}.", additionalMessages);
-                    }
-                }
-
                 if (spec != null)
                 {
                     validProjectSpecs.Add(spec);

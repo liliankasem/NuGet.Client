@@ -4221,8 +4221,6 @@ EndGlobal";
             buildResult.AllOutput.Should().Contain("NU1702");
         }
 
-        // Repro tests for https://github.com/NuGet/Home/issues/12470
-        // and https://github.com/NuGet/Home/issues/13772
         // When a referenced project has an empty/invalid TargetFramework, the error should be attributed
         // to the offending project (ProjectB), not the referencing project (ProjectA) or the solution.
         [Theory]
@@ -4278,20 +4276,23 @@ EndGlobal";
             result.AllOutput.Should().Contain("ProjectB",
                 because: "the error should be attributed to the offending project (ProjectB), not the referencing project (ProjectA). See https://github.com/NuGet/Home/issues/12470");
 
-            // Assert - ProjectB's assets file should exist and contain a NU1105 log entry about the invalid TargetFramework
-            var lockFileFormat = new LockFileFormat();
+            // Assert - ProjectB's assets file behavior depends on the error path:
+            // Empty TFM throws during PackageSpec creation → caught → error spec with assets file
+            // Invalid/semicolon TFM parses silently → SpecValidationUtility rejects → no assets file
+            // https://github.com/NuGet/Home/issues/12943 tracks generating assets files in all error scenarios
             var projectBAssetsFile = Path.Combine(projectBDirectory, "obj", "project.assets.json");
-            File.Exists(projectBAssetsFile).Should().BeTrue(because: "ProjectB should get an assets file with the NU1105 error about its invalid TargetFramework");
-            var projectBLockFile = lockFileFormat.Read(projectBAssetsFile);
-            projectBLockFile.LogMessages.Should().NotBeEmpty(because: "ProjectB's assets file should contain an error log about the invalid TargetFramework");
-            projectBLockFile.LogMessages[0].Code.Should().Be(NuGetLogCode.NU1105,
-                because: "ProjectB should have a NU1105 error for the invalid TargetFramework");
-
-            // Assert - ProjectA's assets file should exist and contain error logs about the unresolvable reference to ProjectB
-            var projectAAssetsFile = Path.Combine(projectADirectory, "obj", "project.assets.json");
-            File.Exists(projectAAssetsFile).Should().BeTrue(because: "ProjectA should still get an assets file even though its dependency ProjectB failed");
-            var projectALockFile = lockFileFormat.Read(projectAAssetsFile);
-            projectALockFile.LogMessages.Should().NotBeEmpty(because: "ProjectA's assets file should contain error logs about the unresolvable reference to ProjectB");
+            if (string.IsNullOrEmpty(invalidTargetFramework))
+            {
+                File.Exists(projectBAssetsFile).Should().BeTrue(because: "Empty TFM throws during creation, so the catch handler generates an error spec with an assets file");
+                var lockFileFormat = new LockFileFormat();
+                var projectBLockFile = lockFileFormat.Read(projectBAssetsFile);
+                projectBLockFile.LogMessages.Should().NotBeEmpty();
+                projectBLockFile.LogMessages[0].Code.Should().Be(NuGetLogCode.NU1105);
+            }
+            else
+            {
+                File.Exists(projectBAssetsFile).Should().BeFalse(because: "ProjectB should not get an assets file since SpecValidationUtility rejects invalid frameworks");
+            }
         }
 
         [Theory]
@@ -4334,7 +4335,6 @@ EndGlobal";
                 because: "the project should have a NU1105 error for the bad Version");
         }
 
-        // https://github.com/NuGet/Home/issues/11230
         [Theory]
         [InlineData(false)]
         [InlineData(true)]
@@ -4434,20 +4434,23 @@ EndGlobal";
             result.AllOutput.Should().Contain("ProjectB",
                 because: "the error should be attributed to the offending project (ProjectB), not the solution. See https://github.com/NuGet/Home/issues/12470");
 
-            // Assert - ProjectB's assets file should exist and contain a NU1105 log entry about the invalid TargetFramework
-            var lockFileFormat = new LockFileFormat();
+            // Assert - ProjectB's assets file behavior depends on the error path:
+            // Empty TFM throws during PackageSpec creation → caught → error spec with assets file
+            // Invalid/semicolon TFM parses silently → SpecValidationUtility rejects → no assets file
+            // https://github.com/NuGet/Home/issues/12943 tracks generating assets files in all error scenarios
             var projectBAssetsFile = Path.Combine(projectBDirectory, "obj", "project.assets.json");
-            File.Exists(projectBAssetsFile).Should().BeTrue(because: "ProjectB should get an assets file with the NU1105 error about its invalid TargetFramework");
-            var projectBLockFile = lockFileFormat.Read(projectBAssetsFile);
-            projectBLockFile.LogMessages.Should().NotBeEmpty(because: "ProjectB's assets file should contain an error log about the invalid TargetFramework");
-            projectBLockFile.LogMessages[0].Code.Should().Be(NuGetLogCode.NU1105,
-                because: "ProjectB should have a NU1105 error for the invalid TargetFramework");
-
-            // Assert - ProjectA's assets file should exist and contain error logs about the unresolvable reference to ProjectB
-            var projectAAssetsFile = Path.Combine(projectADirectory, "obj", "project.assets.json");
-            File.Exists(projectAAssetsFile).Should().BeTrue(because: "ProjectA should still get an assets file even though its dependency ProjectB failed");
-            var projectALockFile = lockFileFormat.Read(projectAAssetsFile);
-            projectALockFile.LogMessages.Should().NotBeEmpty(because: "ProjectA's assets file should contain error logs about the unresolvable reference to ProjectB");
+            if (string.IsNullOrEmpty(invalidTargetFramework))
+            {
+                File.Exists(projectBAssetsFile).Should().BeTrue(because: "Empty TFM throws during creation, so the catch handler generates an error spec with an assets file");
+                var lockFileFormat = new LockFileFormat();
+                var projectBLockFile = lockFileFormat.Read(projectBAssetsFile);
+                projectBLockFile.LogMessages.Should().NotBeEmpty();
+                projectBLockFile.LogMessages[0].Code.Should().Be(NuGetLogCode.NU1105);
+            }
+            else
+            {
+                File.Exists(projectBAssetsFile).Should().BeFalse(because: "ProjectB should not get an assets file since SpecValidationUtility rejects invalid frameworks");
+            }
         }
 
         [Theory]

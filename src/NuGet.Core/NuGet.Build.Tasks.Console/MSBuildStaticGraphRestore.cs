@@ -621,6 +621,13 @@ namespace NuGet.Build.Tasks.Console
             return outputPath == null ? null : Path.GetFullPath(Path.Combine(project.Directory, outputPath));
         }
 
+        internal static string GetRestoreOutputPath(ITargetFramework outerBuild, string projectDirectory)
+        {
+            string outputPath = outerBuild.GetProperty("RestoreOutputPath") ?? outerBuild.GetProperty("MSBuildProjectExtensionsPath");
+
+            return outputPath == null ? null : Path.GetFullPath(Path.Combine(projectDirectory, outputPath));
+        }
+
         /// <summary>
         /// Gets the package sources of the specified project.
         /// </summary>
@@ -827,7 +834,7 @@ namespace NuGet.Build.Tasks.Console
                             () => PackageSpecFactory.GetPackageSpec(project, settings),
                             project.FullPath,
                             project.OuterBuild.GetProperty("MSBuildProjectName"),
-                            project.OuterBuild.GetProperty("BaseIntermediateOutputPath"),
+                            GetRestoreOutputPath(project.OuterBuild, project.Directory),
                             project.Directory,
                             settings,
                             additionalMessages);
@@ -861,7 +868,7 @@ namespace NuGet.Build.Tasks.Console
                             () => GetPackageSpec(project.OuterProject, project),
                             project.OuterProject.FullPath,
                             project.OuterProject.GetProperty("MSBuildProjectName"),
-                            project.OuterProject.GetProperty("BaseIntermediateOutputPath"),
+                            GetRestoreOutputPath(project.OuterProject),
                             project.OuterProject.Directory,
                             settings,
                             additionalMessages);
@@ -879,15 +886,14 @@ namespace NuGet.Build.Tasks.Console
             Func<PackageSpec> getPackageSpec,
             string projectPath,
             string projectName,
-            string baseIntermediateOutputPath,
+            string outputPath,
             string projectDirectory,
             ISettings settings,
             ConcurrentBag<IAssetsLogMessage> additionalMessages)
         {
-            PackageSpec spec;
             try
             {
-                spec = getPackageSpec();
+                return getPackageSpec();
             }
 #pragma warning disable CA1031 // We intentionally catch all non-cancellation exceptions to attribute errors to the correct project.
             catch (Exception e) when (e is not OperationCanceledException)
@@ -896,28 +902,15 @@ namespace NuGet.Build.Tasks.Console
                 var innerException = e is AggregateException agg ? agg.InnerExceptions[0] : e;
                 var message = string.Format(CultureInfo.CurrentCulture, Strings.Error_ReadingProjectInformation, projectName ?? Path.GetFileNameWithoutExtension(projectPath), innerException.Message);
 
-                return CreateErrorSpec(projectPath, projectName, projectDirectory, baseIntermediateOutputPath, settings, message, additionalMessages);
+                return CreateErrorSpec(projectPath, projectName, projectDirectory, outputPath, settings, message, additionalMessages);
             }
-
-            // Check for non-specific (invalid) target frameworks that would cause SpecValidationUtility to throw.
-            // This handles cases like TargetFramework=invalid which parses to Unsupported,invalid,0.0.
-            var invalidFrameworks = spec.TargetFrameworks?.Where(tf => !tf.FrameworkName.IsSpecificFramework).ToList();
-            if (invalidFrameworks?.Count > 0)
-            {
-                var invalidNames = string.Join(", ", invalidFrameworks.Select(tf => $"'{tf.TargetAlias}'"));
-                var message = string.Format(CultureInfo.CurrentCulture, Strings.Error_ReadingProjectInformation, projectName ?? Path.GetFileNameWithoutExtension(projectPath), $"Invalid target framework {invalidNames}.");
-
-                return CreateErrorSpec(projectPath, projectName, projectDirectory, baseIntermediateOutputPath, settings, message, additionalMessages);
-            }
-
-            return spec;
         }
 
         private static PackageSpec CreateErrorSpec(
             string projectPath,
             string projectName,
             string projectDirectory,
-            string baseIntermediateOutputPath,
+            string outputPath,
             ISettings settings,
             string errorMessage,
             ConcurrentBag<IAssetsLogMessage> additionalMessages)
@@ -928,7 +921,7 @@ namespace NuGet.Build.Tasks.Console
 
             additionalMessages.Add(AssetsLogMessage.Create(restoreLogMessage));
 
-            var outputPath = Path.GetFullPath(Path.Combine(projectDirectory, baseIntermediateOutputPath ?? "obj"));
+            outputPath ??= Path.Combine(projectDirectory, "obj");
 
             return new PackageSpec
             {
