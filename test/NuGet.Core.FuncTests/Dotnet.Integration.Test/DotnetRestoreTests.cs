@@ -4273,8 +4273,7 @@ EndGlobal";
 
             // Assert - the restore should fail and attribute the error to ProjectB (the offending project)
             result.ExitCode.Should().NotBe(0);
-            result.AllOutput.Should().Contain("ProjectB",
-                because: "the error should be attributed to the offending project (ProjectB), not the referencing project (ProjectA). See https://github.com/NuGet/Home/issues/12470");
+            result.AllOutput.Should().Contain("ProjectB");
 
             // Assert - ProjectB's assets file behavior depends on the error path:
             // Empty TFM throws during PackageSpec creation → caught → error spec with assets file
@@ -4283,15 +4282,19 @@ EndGlobal";
             var projectBAssetsFile = Path.Combine(projectBDirectory, "obj", "project.assets.json");
             if (string.IsNullOrEmpty(invalidTargetFramework))
             {
-                File.Exists(projectBAssetsFile).Should().BeTrue(because: "Empty TFM throws during creation, so the catch handler generates an error spec with an assets file");
+                File.Exists(projectBAssetsFile).Should().BeTrue();
                 var lockFileFormat = new LockFileFormat();
                 var projectBLockFile = lockFileFormat.Read(projectBAssetsFile);
                 projectBLockFile.LogMessages.Should().NotBeEmpty();
                 projectBLockFile.LogMessages[0].Code.Should().Be(NuGetLogCode.NU1105);
+                var frameworkError = Assert.Throws<FrameworkException>(() => new NuGetFramework("").GetShortFolderName());
+                projectBLockFile.LogMessages[0].Message.Should().Be(
+                    string.Format(NuGet.Commands.Strings.Error_ReadingProjectInformation, projectBName, frameworkError.Message));
             }
             else
             {
-                File.Exists(projectBAssetsFile).Should().BeFalse(because: "ProjectB should not get an assets file since SpecValidationUtility rejects invalid frameworks");
+                File.Exists(projectBAssetsFile).Should().BeFalse();
+                result.AllOutput.Should().Contain(string.Format(NuGet.Commands.Strings.SpecValidationInvalidFramework, invalidTargetFramework));
             }
         }
 
@@ -4322,17 +4325,18 @@ EndGlobal";
 
             // Assert - the restore should fail with NU1105 attributed to the project
             result.ExitCode.Should().NotBe(0);
-            result.AllOutput.Should().Contain(projectName,
-                because: "the error should be attributed to the project with the bad Version");
+            result.AllOutput.Should().Contain(projectName);
 
             // Assert - the assets file should exist and contain a NU1105 log entry about the bad version
             var lockFileFormat = new LockFileFormat();
             var assetsFile = Path.Combine(projectDirectory, "obj", "project.assets.json");
-            File.Exists(assetsFile).Should().BeTrue(because: "the project should get an assets file with the NU1105 error about its bad Version");
+            File.Exists(assetsFile).Should().BeTrue();
             var lockFile = lockFileFormat.Read(assetsFile);
-            lockFile.LogMessages.Should().NotBeEmpty(because: "the assets file should contain an error log about the bad Version");
-            lockFile.LogMessages[0].Code.Should().Be(NuGetLogCode.NU1105,
-                because: "the project should have a NU1105 error for the bad Version");
+            lockFile.LogMessages.Should().NotBeEmpty();
+            lockFile.LogMessages[0].Code.Should().Be(NuGetLogCode.NU1105);
+            var versionError = Assert.Throws<ArgumentException>(() => NuGetVersion.Parse("1.0.badversion"));
+            lockFile.LogMessages[0].Message.Should().Be(
+                string.Format(NuGet.Commands.Strings.Error_ReadingProjectInformation, projectName, versionError.Message));
         }
 
         [Theory]
@@ -4362,17 +4366,18 @@ EndGlobal";
 
             // Assert - the restore should fail with the error attributed to the project
             result.ExitCode.Should().NotBe(0);
-            result.AllOutput.Should().Contain(projectName,
-                because: "the error should be attributed to the project with the invalid version");
+            result.AllOutput.Should().Contain(projectName);
 
             // Assert - the assets file should exist and contain a NU1105 log entry
             var lockFileFormat = new LockFileFormat();
             var assetsFile = Path.Combine(projectDirectory, "obj", "project.assets.json");
-            File.Exists(assetsFile).Should().BeTrue(because: "the project should get an assets file with the NU1105 error about its invalid version");
+            File.Exists(assetsFile).Should().BeTrue();
             var lockFile = lockFileFormat.Read(assetsFile);
-            lockFile.LogMessages.Should().NotBeEmpty(because: "the assets file should contain an error log about the invalid version");
-            lockFile.LogMessages[0].Code.Should().Be(NuGetLogCode.NU1105,
-                because: "the project should have a NU1105 error for the invalid version");
+            lockFile.LogMessages.Should().NotBeEmpty();
+            lockFile.LogMessages[0].Code.Should().Be(NuGetLogCode.NU1105);
+            var versionError = Assert.Throws<ArgumentException>(() => NuGetVersion.Parse("3.1.3a1"));
+            lockFile.LogMessages[0].Message.Should().Be(
+                string.Format(NuGet.Commands.Strings.Error_ReadingProjectInformation, projectName, versionError.Message));
         }
 
         [Theory]
@@ -4431,8 +4436,7 @@ EndGlobal";
 
             // Assert - the restore should fail and attribute the error to ProjectB (the offending project)
             result.ExitCode.Should().NotBe(0);
-            result.AllOutput.Should().Contain("ProjectB",
-                because: "the error should be attributed to the offending project (ProjectB), not the solution. See https://github.com/NuGet/Home/issues/12470");
+            result.AllOutput.Should().Contain("ProjectB");
 
             // Assert - ProjectB's assets file behavior depends on the error path:
             // Empty TFM throws during PackageSpec creation → caught → error spec with assets file
@@ -4441,15 +4445,19 @@ EndGlobal";
             var projectBAssetsFile = Path.Combine(projectBDirectory, "obj", "project.assets.json");
             if (string.IsNullOrEmpty(invalidTargetFramework))
             {
-                File.Exists(projectBAssetsFile).Should().BeTrue(because: "Empty TFM throws during creation, so the catch handler generates an error spec with an assets file");
+                File.Exists(projectBAssetsFile).Should().BeTrue();
                 var lockFileFormat = new LockFileFormat();
                 var projectBLockFile = lockFileFormat.Read(projectBAssetsFile);
                 projectBLockFile.LogMessages.Should().NotBeEmpty();
                 projectBLockFile.LogMessages[0].Code.Should().Be(NuGetLogCode.NU1105);
+                var frameworkError = Assert.Throws<FrameworkException>(() => new NuGetFramework("").GetShortFolderName());
+                projectBLockFile.LogMessages[0].Message.Should().Be(
+                    string.Format(NuGet.Commands.Strings.Error_ReadingProjectInformation, projectBName, frameworkError.Message));
             }
             else
             {
-                File.Exists(projectBAssetsFile).Should().BeFalse(because: "ProjectB should not get an assets file since SpecValidationUtility rejects invalid frameworks");
+                File.Exists(projectBAssetsFile).Should().BeFalse();
+                result.AllOutput.Should().Contain(string.Format(NuGet.Commands.Strings.SpecValidationInvalidFramework, invalidTargetFramework));
             }
         }
 
@@ -4524,21 +4532,22 @@ EndGlobal";
 
             // Assert - the restore should fail with the error attributed to ProjectB
             result.ExitCode.Should().NotBe(0);
-            result.AllOutput.Should().Contain("ProjectB",
-                because: "the error should be attributed to the project with the bad package version");
+            result.AllOutput.Should().Contain("ProjectB");
 
             // Assert - ProjectB's assets file should exist and contain a NU1105 log entry
             var lockFileFormat = new LockFileFormat();
             var projectBAssetsFile = Path.Combine(projectBDirectory, "obj", "project.assets.json");
-            File.Exists(projectBAssetsFile).Should().BeTrue(because: "ProjectB should get an assets file with the NU1105 error about the bad version");
+            File.Exists(projectBAssetsFile).Should().BeTrue();
             var projectBLockFile = lockFileFormat.Read(projectBAssetsFile);
-            projectBLockFile.LogMessages.Should().NotBeEmpty(because: "ProjectB's assets file should contain an error log about the bad version");
-            projectBLockFile.LogMessages[0].Code.Should().Be(NuGetLogCode.NU1105,
-                because: "ProjectB should have a NU1105 error for the bad package version");
+            projectBLockFile.LogMessages.Should().NotBeEmpty();
+            projectBLockFile.LogMessages[0].Code.Should().Be(NuGetLogCode.NU1105);
+            var versionError = Assert.Throws<ArgumentException>(() => VersionRange.Parse("1.0.badversion"));
+            projectBLockFile.LogMessages[0].Message.Should().Be(
+                string.Format(NuGet.Commands.Strings.Error_ReadingProjectInformation, projectBName, versionError.Message));
 
             // Assert - ProjectA's assets file should exist (it has a valid version and should restore fine)
             var projectAAssetsFile = Path.Combine(projectADirectory, "obj", "project.assets.json");
-            File.Exists(projectAAssetsFile).Should().BeTrue(because: "ProjectA should still get an assets file since its packages are valid");
+            File.Exists(projectAAssetsFile).Should().BeTrue();
         }
 
         [Theory]
@@ -4595,15 +4604,14 @@ EndGlobal";
             var additionalArgs = useStaticGraphRestore ? "/p:RestoreUseStaticGraphEvaluation=true" : string.Empty;
             var result = _dotnetFixture.RunDotnetExpectFailure(testDirectory, $"restore {solutionFile} {additionalArgs}", testOutputHelper: _testOutputHelper);
 
-            // Assert - the restore should fail with the error attributed to the project
+            // Assert - the restore should fail with NU1105 attributed to the project
             result.ExitCode.Should().NotBe(0);
-            result.AllOutput.Should().Contain(projectName,
-                because: "the error should be attributed to the project with the invalid TargetFramework");
+            result.AllOutput.Should().Contain(string.Format("{0} : error NU1105: {1}", projectFile, string.Format(NuGet.Commands.Strings.SpecValidationInvalidFramework, "net10.0;net8.0")));
 
             // Assert - no assets file since SpecValidationUtility rejects the non-specific framework
             // https://github.com/NuGet/Home/issues/12943 tracks generating assets files in all error scenarios
             var assetsFile = Path.Combine(projectDirectory, "obj", "project.assets.json");
-            File.Exists(assetsFile).Should().BeFalse(because: "SpecValidationUtility rejects invalid frameworks before an assets file is written");
+            File.Exists(assetsFile).Should().BeFalse();
         }
 
         private void AssertRelatedProperty(IList<LockFileItem> items, string path, string related)
