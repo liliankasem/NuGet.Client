@@ -151,6 +151,20 @@ namespace NuGet.Commands
             string assetsFilePath,
             bool success)
         {
+            AddNuGetPropertiesToFirstImport(files, packageFolders, repositoryRoot, projectStyle, assetsFilePath, success, EnvironmentVariableWrapper.Instance);
+        }
+
+        /// <summary>
+        /// Add standard properties to only props file if it exists, otherwise the targets.
+        /// </summary>
+        internal static void AddNuGetPropertiesToFirstImport(IEnumerable<MSBuildOutputFile> files,
+            IEnumerable<string> packageFolders,
+            string repositoryRoot,
+            ProjectStyle projectStyle,
+            string assetsFilePath,
+            bool success,
+            IEnvironmentVariableReader environmentVariableReader)
+        {
             // For project.json not all files are written out. Find the first one
             // or if no files exist skip this.
             var firstImport = files.Where(file => file.Content != null)
@@ -164,7 +178,7 @@ namespace NuGet.Commands
                 // until restore can run again.
                 var resolvableAssetsFilePath = @"$(MSBuildThisFileDirectory)" + Path.GetFileName(assetsFilePath);
 
-                AddNuGetProperties(firstImport.Content, packageFolders, repositoryRoot, projectStyle, resolvableAssetsFilePath, success);
+                AddNuGetProperties(firstImport.Content, packageFolders, repositoryRoot, projectStyle, resolvableAssetsFilePath, success, environmentVariableReader);
             }
         }
 
@@ -623,7 +637,7 @@ namespace NuGet.Commands
                         var currentItems = new List<(LockFileTargetLibrary, LockFileContentFile, string)>(lockContentFiles.Count);
                         foreach (var e in lockContentFiles)
                         {
-                            var tuple = ValueTuple.Create(item1: pkg.Key, item2: e, item3: GetPathWithMacros(pkg.Value.GetAbsolutePath(e), repositoryRoot));
+                            var tuple = ValueTuple.Create(item1: pkg.Key, item2: e, item3: GetPathWithMacros(pkg.Value.GetAbsolutePath(e), repositoryRoot, request.EnvironmentVariableReader));
                             currentItems.Add(tuple);
                         }
 
@@ -662,7 +676,7 @@ namespace NuGet.Commands
 
             var packageFolders = repositories.Select(e => e.RepositoryRoot);
 
-            AddNuGetPropertiesToFirstImport(files, packageFolders, repositoryRoot, request.ProjectStyle, assetsFilePath, restoreSuccess);
+            AddNuGetPropertiesToFirstImport(files, packageFolders, repositoryRoot, request.ProjectStyle, assetsFilePath, restoreSuccess, request.EnvironmentVariableReader);
 
             return files;
 
