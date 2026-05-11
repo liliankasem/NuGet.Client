@@ -242,7 +242,6 @@ namespace NuGet.Configuration
         public static string GetGlobalPackagesFolder(ISettings settings)
         {
             return GetGlobalPackagesFolder(settings, EnvironmentVariableWrapper.Instance);
-
         }
 
         public static string GetGlobalPackagesFolder(ISettings settings, IEnvironmentVariableReader environmentVariableReader)
