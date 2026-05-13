@@ -31,6 +31,7 @@ namespace NuGet.Commands
 
         private readonly LocalPackageFileCache _fileCache = new LocalPackageFileCache();
 
+        [Obsolete("Use the overload that accepts IEnvironmentVariableReader")]
         public RestoreCommandProviders GetOrCreate(
             string globalPackagesPath,
             IReadOnlyList<string> fallbackPackagesPaths,
@@ -48,6 +49,7 @@ namespace NuGet.Commands
                 updateLastAccess: false);
         }
 
+        [Obsolete("Use the overload that accepts IEnvironmentVariableReader")]
         public RestoreCommandProviders GetOrCreate(
             string globalPackagesPath,
             IReadOnlyList<string> fallbackPackagesPaths,
@@ -66,6 +68,7 @@ namespace NuGet.Commands
                 updateLastAccess);
         }
 
+        [Obsolete("Use the overload that accepts IEnvironmentVariableReader")]
         public RestoreCommandProviders GetOrCreate(
             string globalPackagesPath,
             IReadOnlyList<string> fallbackPackagesPaths,
@@ -86,7 +89,7 @@ namespace NuGet.Commands
                 EnvironmentVariableWrapper.Instance);
         }
 
-        public RestoreCommandProviders GetOrCreate(
+        internal RestoreCommandProviders GetOrCreate(
             string globalPackagesPath,
             IReadOnlyList<string> fallbackPackagesPaths,
             IReadOnlyList<SourceRepository> packageSources,
