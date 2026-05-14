@@ -169,7 +169,7 @@ namespace NuGet.Protocol.Plugins.Tests
                 new PrefetchPackageResponse(MessageResponseCode.Success));
 
             // Null payload — no Payload field emitted
-            yield return new object[] { new Message("test-id", MessageType.Cancel, MessageMethod.None) };
+            yield return new object[] { MessageUtilities.Create("test-id", MessageType.Cancel, MessageMethod.None) };
         }
 
         public static IEnumerable<object[]> MalformedJsonCases()

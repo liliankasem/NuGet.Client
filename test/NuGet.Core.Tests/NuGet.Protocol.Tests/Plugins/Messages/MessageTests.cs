@@ -3,8 +3,8 @@
 
 using System;
 using System.Text.Json;
-using Newtonsoft.Json;
 using Xunit;
+using JsonException = System.Text.Json.JsonException;
 
 namespace NuGet.Protocol.Plugins.Tests
 {

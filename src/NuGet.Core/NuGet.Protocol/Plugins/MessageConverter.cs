@@ -140,7 +140,7 @@ namespace NuGet.Protocol.Plugins
             }
 
             object payload = null;
-            if (root.TryGetProperty(nameof(Message.Payload), out var payloadProp) && payloadProp.ValueKind != JsonValueKind.Null)
+            if (root.TryGetProperty("Payload", out var payloadProp) && payloadProp.ValueKind != JsonValueKind.Null)
             {
                 if (payloadProp.ValueKind != JsonValueKind.Object)
                 {
@@ -175,7 +175,7 @@ namespace NuGet.Protocol.Plugins
                     throw new InvalidOperationException(string.Format(CultureInfo.CurrentCulture, Strings.Error_UnsupportedPayloadType, value.PayloadObject.GetType()));
                 }
 
-                writer.WritePropertyName(nameof(Message.Payload));
+                writer.WritePropertyName("Payload");
                 serialize(writer, value.PayloadObject);
             }
             writer.WriteEndObject();
